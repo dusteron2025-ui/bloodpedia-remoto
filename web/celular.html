@@ -51,6 +51,14 @@
   #joy { position: absolute; left: calc(22px + env(safe-area-inset-left)); bottom: 22px; width: calc(128px * var(--esc)); height: calc(128px * var(--esc)); border-radius: 50%; background: radial-gradient(circle, rgba(14, 16, 12, .25) 30%, rgba(14, 16, 12, .55) 70%); border: 1px solid var(--line-2); display: grid; place-items: center; touch-action: none; }
   #joy::before { content: ""; position: absolute; inset: 22%; border-radius: 50%; border: 1px dashed var(--line-2); }
   #joy b { width: 44%; height: 44%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #e3ff8a, var(--acc) 60%, #8fb22a); box-shadow: 0 4px 14px rgba(0, 0, 0, .5); transition: transform 60ms linear; }
+  /* direcional de setas (opção ao analógico): a mesma área, com 4 setas que acendem */
+  #joy.dpad { border-radius: 50%; background: radial-gradient(circle, rgba(14, 16, 12, .2) 25%, rgba(14, 16, 12, .5) 70%); }
+  #joy.dpad::before, #joy.dpad b { display: none; }
+  #joy .seta { position: absolute; width: 34%; height: 34%; display: none; place-items: center; border-radius: 14px; background: var(--glass); border: 1px solid var(--line-2); color: var(--txt); transition: background-color 80ms, color 80ms, transform 80ms; }
+  #joy.dpad .seta { display: grid; }
+  #joy .seta svg { width: 55%; height: 55%; }
+  #joy .seta.on { background: var(--acc); color: var(--acc-ink); border-color: transparent; transform: scale(.94); }
+  #joy .s-c { top: 4%; left: 33%; } #joy .s-b { bottom: 4%; left: 33%; } #joy .s-e { left: 4%; top: 33%; } #joy .s-d { right: 4%; top: 33%; }
   #ataque { right: calc(20px + env(safe-area-inset-right)); bottom: 20px; width: calc(82px * var(--esc)); height: calc(82px * var(--esc)); border-radius: 50%; border: 2px solid var(--acc); background: radial-gradient(circle at 50% 38%, rgba(198, 240, 74, .3), rgba(14, 16, 12, .72) 72%); font-size: calc(13px * var(--esc)); letter-spacing: .02em; }
   #ataque svg { width: 40%; height: 40%; }
   #ataque.ic { background-size: 70%; background-repeat: no-repeat; }
@@ -184,7 +192,7 @@
     </div>
   </div>
   <div id="buffs"></div>
-  <div id="joy"><b></b></div>
+  <div id="joy"><b></b><span class="seta s-c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></span><span class="seta s-b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span><span class="seta s-e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span><span class="seta s-d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span></div>
   <div id="pocoes"></div>
   <div class="bt med" id="bFerr" data-ferr></div>
   <div id="leque"></div>
@@ -222,7 +230,7 @@ const QUAL = {
 };
 const vazio = () => ({ rotulo: "", tecla: "", mod: "", cor: "" });
 const PADRAO = () => ({
-  modo: "paginas", andar: "setas", esc: 1, op: 0.9, pagina: 0, qual: "equilibrada", zoom: 1, fx: 0.5, fy: 0.5,
+  modo: "paginas", andar: "setas", controle: "analogico", esc: 1, op: 0.9, pagina: 0, qual: "equilibrada", zoom: 1, fx: 0.5, fy: 0.5,
   ataque: { rotulo: "Atacar", tecla: "Space", mod: "" },
   pocoes: [{ rotulo: "Vida", tecla: "F1", mod: "", cor: "vermelho" }, { rotulo: "Mana", tecla: "F2", mod: "", cor: "azul" }, vazio()],
   ferr: [{ rotulo: "Picareta", tecla: "F9", mod: "" }, { rotulo: "Pá", tecla: "F10", mod: "" }, { rotulo: "Corda", tecla: "F11", mod: "" }, { rotulo: "Vara", tecla: "F12", mod: "" }, vazio(), vazio(), vazio(), vazio()],
@@ -389,21 +397,27 @@ function setDirecoes(novas) {
 }
 joy.addEventListener("pointerdown", (e) => { joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch {} moveJoy(e); });
 joy.addEventListener("pointermove", (e) => { if (e.pointerId === joyId) moveJoy(e); });
-const soltaJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; knob.style.transform = ""; setDirecoes(new Set()); };
+const soltaJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; knob.style.transform = ""; acende(new Set()); setDirecoes(new Set()); };
 joy.addEventListener("pointerup", soltaJoy); joy.addEventListener("pointercancel", soltaJoy);
+// direcional: acende as setas apertadas (diagonal acende duas)
+function acende(nov) {
+  const D = DIRS[cfg.andar];
+  for (const [k, cls] of [[D.c, ".s-c"], [D.b, ".s-b"], [D.e, ".s-e"], [D.d, ".s-d"]]) joy.querySelector(cls).classList.toggle("on", nov.has(k));
+}
 function moveJoy(e) {
-  const r = joy.getBoundingClientRect(), R = r.width / 2;
+  const r = joy.getBoundingClientRect(), R = r.width / 2, dpad = cfg.controle === "setas";
   const dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R), d = Math.hypot(dx, dy);
   const lim = Math.min(d, R * 0.62), ang = Math.atan2(dy, dx);
-  knob.style.transform = `translate(${Math.cos(ang) * lim}px, ${Math.sin(ang) * lim}px)`;
+  if (!dpad) knob.style.transform = `translate(${Math.cos(ang) * lim}px, ${Math.sin(ang) * lim}px)`;
   const nov = new Set(), D = DIRS[cfg.andar];
-  if (d > R * 0.28) {
+  // no direcional o centro é menor: qualquer toque numa seta já anda
+  if (d > R * (dpad ? 0.14 : 0.28)) {
     const g = ((ang * 180) / Math.PI + 360) % 360;
     if (g > 292.5 || g < 67.5) nov.add(D.d); if (g > 112.5 && g < 247.5) nov.add(D.e);
     if (g > 22.5 && g < 157.5) nov.add(D.b); if (g > 202.5 && g < 337.5) nov.add(D.c);
   }
   const igual = nov.size === presas.size && [...nov].every((k) => presas.has(k));
-  if (!igual) { vibra(6); setDirecoes(nov); }
+  if (!igual) { vibra(6); if (dpad) acende(nov); setDirecoes(nov); }
 }
 addEventListener("blur", () => setDirecoes(new Set()));
 
@@ -447,6 +461,7 @@ let elsMagia = [], elsBuff = [];
 function desenhar() {
   document.documentElement.style.setProperty("--esc", cfg.esc);
   document.documentElement.style.setProperty("--op", cfg.op);
+  joy.classList.toggle("dpad", cfg.controle === "setas");
   const S = cfg.esc, A = 82 * S, base = 20, mostrar = (b) => b.tecla || editando;
   // ataque
   const at = $("#ataque"), na = botao(cfg.ataque, "redondo", "ataque"); na.id = "ataque";
@@ -770,7 +785,8 @@ function abrirAjustes() {
     <div class="seg" id="aModo"></div>
     <div style="height:8px"></div><div id="aQtd"></div>
     <div class="sec">Controles</div>
-    <label class="rot">Andar com</label><div class="seg" id="aAndar"></div>
+    <label class="rot">Controle para andar</label><div class="seg alto" id="aControle"></div>
+    <label class="rot">Teclas que ele aperta no jogo</label><div class="seg" id="aAndar"></div>
     <label class="rot">Tamanho dos botões <span class="valor" id="aTamV"></span></label><input type="range" id="aTam" min="0.75" max="1.35" step="0.05">
     <label class="rot">Transparência <span class="valor" id="aOpV"></span></label><input type="range" id="aOp" min="0.35" max="1" step="0.05">
     <div class="sec">Aparelho</div>
@@ -780,7 +796,8 @@ function abrirAjustes() {
   const seg = (id, ops, atual, fn) => { const S = corpo.querySelector(id); S.innerHTML = ""; ops.forEach(([v, n]) => S.appendChild(bt(n, v === atual ? "on" : "", () => { fn(v); S.querySelectorAll("button").forEach((x, i) => x.classList.toggle("on", ops[i][0] === v)); }))); };
   seg("#aQual", Object.entries(QUAL).map(([k, q]) => [k, `${q.nome}<small>${q.desc}</small>`]), cfg.qual, (v) => { cfg.qual = v; salvar(); mandarQualidade(); toast("Vídeo: " + QUAL[v].nome); });
   seg("#aModo", [["paginas", "Roda (3 páginas)"], ["fileiras", "3 fileiras"]], cfg.modo, (v) => { cfg.modo = v; salvar(); desenhar(); pintaQtd2(); });
-  seg("#aAndar", [["setas", "Setas"], ["wasd", "W A S D"]], cfg.andar, (v) => { cfg.andar = v; salvar(); });
+  seg("#aControle", [["analogico", "Analógico<small>arrastar o polegar</small>"], ["setas", "Setas na tela<small>direcional com 4 setas</small>"]], cfg.controle, (v) => { cfg.controle = v; salvar(); desenhar(); toast(v === "setas" ? "Andar com as setas na tela" : "Andar com o analógico"); });
+  seg("#aAndar", [["setas", "Setas ↑↓←→"], ["wasd", "W A S D"]], cfg.andar, (v) => { cfg.andar = v; salvar(); });
   const Q = corpo.querySelector("#aQtd");
   const pintaQtd2 = () => {
     Q.innerHTML = "";
