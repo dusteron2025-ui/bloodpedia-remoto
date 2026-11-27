@@ -20,6 +20,7 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
 - **App Android** (`android/`, Java, sem AndroidX): é só uma moldura WebView em tela cheia que abre `http://<IP do PC>:8787/?app=1`, com ponte JS `App` (vibrar, versão, atualizar, trocar PC).
   - **Mudanças só na página não precisam de APK novo**; basta trocar o exe do PC.
   - O APK sai por GitHub Actions ao enviar uma tag `vX.Y.Z` (`.github/workflows/apk.yml`), assinado com os secrets `CHAVE_B64`/`CHAVE_SENHA`.
+  - Depois do build, `ferramentas/publicar-apk.ps1 vX.Y.Z` copia o APK para o repositório **público** `bloodpedia-remoto-app` (só instaláveis). O app 0.2.0+ procura atualização lá: ao abrir e a cada 6 h, mostra a faixa "Nova versão · Atualizar". A 0.1.0 ainda procura no repositório do código.
   - A chave fica em `%USERPROFILE%\.bloodpedia\` e **nunca** vai para o repositório.
 
 ## Rotina de trabalho
@@ -48,10 +49,8 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
 
 ## Ideias guardadas para depois (pedidas pelo usuário)
 
-1. **Atualização avisada e repositório privado.**
-   - O app verifica sozinho ao abrir e mostra "Nova versão · Atualizar".
-   - Os APKs passam a sair por um repositório **público separado, só com os instaláveis**.
-   - Só **depois** que o usuário instalar essa versão, o repositório do código vira privado. Se fechar antes, o app atual perde as atualizações.
+1. **Repositório do código privado** (aviso de atualização e repositório público dos instaláveis já feitos na 0.2.0).
+   - Só **depois** que o usuário instalar a 0.2.0 ou mais nova, o repositório do código vira privado. Se fechar antes, a 0.1.0 perde as atualizações.
 2. **Stream melhor.** Testar primeiro Sunshine (PC) + Moonlight (Play Store) no celular do usuário (aparelho de entrada). Se melhorar muito, criar um app próprio a partir do moonlight-android com os controles por cima. Atenção: é GPL, e distribuir para outras pessoas obriga a entregar o código.
 
 ## Cuidados

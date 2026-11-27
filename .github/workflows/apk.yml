@@ -1,5 +1,7 @@
 # Gera o APK assinado e publica na Release quando uma tag vX.Y.Z é enviada.
-# O app instalado procura a Release mais nova e se atualiza pelo botão "Atualizar app".
+# Depois, ferramentas/publicar-apk.ps1 copia o APK para o repositório público dos instaláveis
+# (bloodpedia-remoto-app), que é onde o app procura atualização a partir da 0.2.0.
+# A 0.1.0 ainda procura aqui, por isso a Release continua sendo criada também neste repositório.
 name: APK
 
 on:

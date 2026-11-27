@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,6 +18,7 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -27,6 +30,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -50,7 +56,10 @@ public class Principal extends Activity {
     WebView web;
     SharedPreferences prefs;
     final Handler ui = new Handler(Looper.getMainLooper());
-    boolean verificouAtualizacao = false;
+    static final long INTERVALO_VERIFICACAO = 6 * 60 * 60 * 1000L; // procura de novo se o app ficar aberto por horas
+    long ultimaVerificacao = 0;
+    FrameLayout raiz;
+    LinearLayout faixa; // "Nova versão · Atualizar", por cima do jogo
 
     @Override
     protected void onCreate(Bundle b) {
@@ -90,7 +99,9 @@ public class Principal extends Activity {
                 if (r.isForMainFrame()) inicio("Não deu para falar com o PC (" + e.getDescription() + "). O programa está aberto e o Tailscale ligado?");
             }
         });
-        setContentView(web);
+        raiz = new FrameLayout(this);
+        raiz.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(raiz);
         telaCheia();
 
         String end = prefs.getString("endereco", "");
@@ -102,7 +113,8 @@ public class Principal extends Activity {
         super.onResume();
         telaCheia();
         web.onResume();
-        if (!verificouAtualizacao) { verificouAtualizacao = true; verificarAtualizacao(false); }
+        long agora = System.currentTimeMillis();
+        if (agora - ultimaVerificacao > INTERVALO_VERIFICACAO) { ultimaVerificacao = agora; verificarAtualizacao(false); }
     }
 
     @Override
@@ -222,9 +234,8 @@ public class Principal extends Activity {
                 boolean nova = url != null && comparar(tag, BuildConfig.VERSION_NAME) > 0;
                 ui.post(() -> {
                     if (isFinishing()) return;
-                    if (nova) new AlertDialog.Builder(this).setTitle("Atualização " + tag)
-                            .setMessage("Tem uma versão nova do app (você está na " + BuildConfig.VERSION_NAME + "). Atualizar agora?")
-                            .setPositiveButton("Atualizar", (d, w) -> instalar(url)).setNegativeButton("Depois", null).show();
+                    if (nova && pedido) instalar(url);
+                    else if (nova) mostrarFaixa(tag, url);
                     else if (pedido) Toast.makeText(this, "Você já está na versão mais nova (" + BuildConfig.VERSION_NAME + ")", Toast.LENGTH_LONG).show();
                 });
             } catch (Exception e) {
@@ -232,6 +243,49 @@ public class Principal extends Activity {
             }
         }).start();
     }
+
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** Faixa discreta no alto da tela: não interrompe o jogo; some no ✕ e volta na próxima verificação. */
+    void mostrarFaixa(String tag, String url) {
+        esconderFaixa();
+        faixa = new LinearLayout(this);
+        faixa.setOrientation(LinearLayout.HORIZONTAL);
+        faixa.setGravity(Gravity.CENTER_VERTICAL);
+        faixa.setPadding(dp(14), dp(6), dp(6), dp(6));
+        GradientDrawable fundo = new GradientDrawable();
+        fundo.setColor(0xEB11130F); fundo.setCornerRadius(dp(22)); fundo.setStroke(dp(1), 0x66C6F04A);
+        faixa.setBackground(fundo);
+        faixa.setElevation(dp(6));
+
+        TextView txt = new TextView(this);
+        txt.setText("Nova versão " + tag);
+        txt.setTextColor(0xFFE8ECDF); txt.setTextSize(13);
+        faixa.addView(txt);
+
+        TextView bt = new TextView(this);
+        bt.setText("Atualizar");
+        bt.setTextColor(0xFF182200); bt.setTextSize(13); bt.setTypeface(Typeface.DEFAULT_BOLD);
+        bt.setPadding(dp(14), dp(6), dp(14), dp(6));
+        GradientDrawable fbt = new GradientDrawable(); fbt.setColor(0xFFC6F04A); fbt.setCornerRadius(dp(16));
+        bt.setBackground(fbt);
+        LinearLayout.LayoutParams lbt = new LinearLayout.LayoutParams(-2, -2); lbt.leftMargin = dp(12);
+        bt.setOnClickListener(v -> { esconderFaixa(); instalar(url); });
+        faixa.addView(bt, lbt);
+
+        TextView fechar = new TextView(this);
+        fechar.setText("✕");
+        fechar.setTextColor(0xFF9AA08F); fechar.setTextSize(15);
+        fechar.setPadding(dp(10), dp(4), dp(6), dp(4));
+        fechar.setOnClickListener(v -> esconderFaixa());
+        faixa.addView(fechar);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = dp(10);
+        raiz.addView(faixa, lp);
+    }
+
+    void esconderFaixa() { if (faixa != null) { raiz.removeView(faixa); faixa = null; } }
 
     void instalar(String url) {
         if (!getPackageManager().canRequestPackageInstalls()) {

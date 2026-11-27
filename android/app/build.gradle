@@ -18,7 +18,8 @@ android {
         targetSdk 36
         versionCode codigoVersao
         versionName nomeVersao
-        buildConfigField "String", "REPO", "\"dusteron2025-ui/bloodpedia-remoto\""
+        // repositório público só com os APKs (o do código pode ficar privado)
+        buildConfigField "String", "REPO", "\"dusteron2025-ui/bloodpedia-remoto-app\""
     }
 
     buildFeatures { buildConfig true }
