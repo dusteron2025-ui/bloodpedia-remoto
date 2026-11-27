@@ -211,6 +211,19 @@ namespace BloodpediaRemoto
                 string erro; var rc = Barra.Recargas(out erro);
                 EnviarJson(res, new Dictionary<string, object> { { "ok", erro == null }, { "rec", rc } }); return;
             }
+            if (caminho == "/magias")
+            {
+                // magias do personagem (inclusive as que não estão na barra): [{ magia, nome, icone, recargas }]
+                Dados(); string erro; var ids = Barra.MagiasConhecidas(out erro);
+                var l = new List<object>();
+                foreach (var id in ids)
+                {
+                    Dictionary<string, object> d; if (!magias.TryGetValue(id.ToString(), out d)) continue;
+                    l.Add(new Dictionary<string, object> { { "magia", (int)id }, { "nome", d["nome"] }, { "icone", "/ic/m" + d["icone"] },
+                        { "recargas", ((System.Collections.ArrayList)d["niveis"]).Cast<Dictionary<string, object>>().Select(x => x["recargaMs"]).ToList() } });
+                }
+                EnviarJson(res, new Dictionary<string, object> { { "ok", erro == null }, { "magias", l } }); return;
+            }
             if (caminho == "/qtd")
             {
                 var ids = (req.QueryString["itens"] ?? "").Split(',').Select(s => { uint v; return uint.TryParse(s, out v) ? v : 0; }).Where(v => v > 0);

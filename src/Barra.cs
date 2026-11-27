@@ -108,6 +108,18 @@ namespace BloodpediaRemoto
         static DateTime varridoEm;
 
         /** magias em recarga agora: id -> [ms restantes, ms total] */
+        // ids das magias que o jogo tem objeto de recarga (as magias do personagem), mesmo fora da barra
+        public static List<uint> MagiasConhecidas(out string erro)
+        {
+            lock (trava)
+            {
+                if (!Conectar(out erro)) return new List<uint>();
+                bool velho = magiasObj.Count == 0 || magiasObj.Values.First().All(o => U32(o) != (uint)(baseJogo + VT_MAGIA));
+                if (velho) Varrer();
+                return magiasObj.Keys.OrderBy(k => k).ToList();
+            }
+        }
+
         public static Dictionary<string, long[]> Recargas(out string erro)
         {
             lock (trava)
