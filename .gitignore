@@ -1,0 +1,21 @@
+# programas compilados e testes
+*.exe
+*.log
+trocar-versao.ps1
+
+# chaves (a de assinatura do app fica em %USERPROFILE%\.bloodpedia, nunca aqui)
+*.jks
+*.keystore
+*.pem
+
+# dados extraídos do jogo (gerados pelas ferramentas a partir da pasta do jogo)
+web/magias.json
+web/itens.json
+web/icones-magias.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/

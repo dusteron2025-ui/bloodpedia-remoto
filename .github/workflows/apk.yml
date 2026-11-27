@@ -1,0 +1,46 @@
+# Gera o APK assinado e publica na Release quando uma tag vX.Y.Z é enviada.
+# O app instalado procura a Release mais nova e se atualiza pelo botão "Atualizar app".
+name: APK
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Compilar e assinar
+        working-directory: android
+        env:
+          CHAVE_B64: ${{ secrets.CHAVE_B64 }}
+          CHAVE_SENHA: ${{ secrets.CHAVE_SENHA }}
+        run: |
+          export VERSAO="${GITHUB_REF_NAME#v}"
+          echo "$CHAVE_B64" | base64 -d > "$RUNNER_TEMP/chave.jks"
+          export CHAVE_ARQUIVO="$RUNNER_TEMP/chave.jks"
+          gradle assembleRelease --no-daemon
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/BloodpediaRemoto-${GITHUB_REF_NAME}.apk"
+          rm -f "$RUNNER_TEMP/chave.jks"
+
+      - name: Publicar na Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTAS="android/notas/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTAS" ]; then ARG=(--notes-file "$NOTAS"); else ARG=(--notes "Versão ${GITHUB_REF_NAME#v} do app Android."); fi
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/BloodpediaRemoto-${GITHUB_REF_NAME}.apk" --title "App ${GITHUB_REF_NAME}" "${ARG[@]}"

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bloodpedia Remoto</title>
+<style>
+  :root { color-scheme: dark; --fundo: #0e0f12; --cartao: #1c1f25; --borda: rgba(255, 255, 255, .14); --texto: #f2f3f5; --suave: #aab0ba; --ouro: #f2b544; --vermelho: #ff5a64; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 15px/1.45 system-ui, Roboto, sans-serif; }
+  body { display: grid; place-items: center; padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); }
+  main { width: min(460px, 100%); padding: 22px; border-radius: 20px; background: var(--cartao); border: 1px solid var(--borda); }
+  h1 { margin: 0 0 4px; font-size: 20px; } h1 b { color: var(--ouro); }
+  p { margin: 6px 0 14px; color: var(--suave); font-size: 13.5px; }
+  label { display: grid; gap: 6px; font-size: 12.5px; color: var(--suave); }
+  input { height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--borda); background: #111317; color: var(--texto); font: inherit; font-size: 17px; letter-spacing: .3px; }
+  input:focus { outline: 2px solid var(--ouro); outline-offset: 1px; }
+  .lin { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  button { height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--borda); background: #2a2e36; color: var(--texto); font: inherit; font-weight: 600; }
+  button.pri { flex: 1; background: #f2ede6; color: #14101c; border-color: transparent; }
+  button:active { transform: scale(.97); }
+  .erro { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 90, 100, .12); color: #ffb3b8; font-size: 13px; display: none; }
+  small { display: block; margin-top: 14px; color: var(--suave); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bloodpedia <b>Remoto</b></h1>
+  <p>Endereço do PC no Tailscale: abra o Tailscale no PC e copie o IP que começa com <b>100.</b> (ex.: 100.12.34.56). Em casa, também serve o IP da rede Wi-Fi.</p>
+  <div class="erro" id="erro"></div>
+  <label>Endereço do PC<input id="end" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="100.x.x.x"></label>
+  <div class="lin">
+    <button class="pri" id="ok">Conectar</button>
+    <button id="atu">Atualizar app</button>
+  </div>
+  <small id="ver"></small>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const q = new URLSearchParams(location.search);
+  if (q.get("erro")) { $("#erro").textContent = q.get("erro"); $("#erro").style.display = "block"; }
+  try { $("#end").value = App.endereco(); $("#ver").textContent = "Versão do app: " + App.versao(); } catch {}
+  const conectar = () => { const v = $("#end").value.trim(); if (v) App.conectar(v); else $("#end").focus(); };
+  $("#ok").onclick = conectar;
+  $("#end").addEventListener("keydown", (e) => { if (e.key === "Enter") conectar(); });
+  $("#atu").onclick = () => App.atualizar();
+</script>
+</body>
+</html>

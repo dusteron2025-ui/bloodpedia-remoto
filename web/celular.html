@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Bloodpedia Remoto</title>
+<style>
+  :root { --fundo: #000; --botao: rgba(23, 25, 30, .72); --borda: rgba(255, 255, 255, .16); --texto: #f2f3f5; --suave: #aab0ba; --ouro: #f2b544; --verde: #35d07f; --vermelho: #ff5a64; --azul: #5b9bff; --roxo: #b57cff; --esc: 1; --op: .85; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 14px/1.3 system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #toque { position: fixed; inset: 0; }
+  #ui { position: fixed; inset: 0; pointer-events: none; opacity: var(--op); }
+  #ui > * { pointer-events: auto; }
+  .bt { position: absolute; display: grid; place-items: center; border-radius: 50%; background: var(--botao); border: 1.5px solid var(--borda); color: var(--texto); font-weight: 600; text-align: center; line-height: 1.05; overflow: hidden; touch-action: none; transition: transform 80ms ease, background-color 80ms ease; }
+  .bt small { display: block; font-size: 9.5px; font-weight: 500; color: var(--suave); margin-top: 1px; }
+  .bt.ap { transform: scale(.9); background: rgba(255, 255, 255, .28); }
+  .bt[data-cor="vermelho"] { border-color: var(--vermelho); } .bt[data-cor="azul"] { border-color: var(--azul); } .bt[data-cor="verde"] { border-color: var(--verde); } .bt[data-cor="ouro"] { border-color: var(--ouro); } .bt[data-cor="roxo"] { border-color: var(--roxo); }
+  .bt.ic { background-size: cover; background-position: center; border-radius: 14px; }
+  .bt .tk { position: absolute; right: 2px; bottom: 1px; padding: 0 3px; border-radius: 5px; background: rgba(0, 0, 0, .7); font-size: calc(9.5px * var(--esc)); font-weight: 700; color: #fff; line-height: 1.35; }
+  .bt .qt { position: absolute; left: 2px; top: 1px; padding: 0 3px; border-radius: 5px; background: rgba(0, 0, 0, .7); font-size: calc(9.5px * var(--esc)); font-weight: 700; color: var(--ouro); line-height: 1.35; }
+  .bt .qt:empty { display: none; }
+  .bt .qt.zero { color: var(--vermelho); }
+  .bt .cd { position: absolute; inset: 0; display: none; place-items: center; background: conic-gradient(rgba(0, 0, 0, .68) var(--p, 0%), transparent 0); font-size: calc(15px * var(--esc)); font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+  .bt .cd.on { display: grid; }
+  .bt.vazio { opacity: .35; border-style: dashed; }
+  .conj { display: flex; align-items: center; gap: 6px; width: 100%; height: auto !important; min-height: 52px; padding: 6px 10px !important; margin-bottom: 8px; text-align: left; }
+  .conj span { flex: 1; } .conj small { color: var(--suave); font-weight: 500; } .conj img { width: 26px; height: 26px; border-radius: 6px; }
+  .editando .bt[data-ed] { outline: 2px dashed var(--ouro); outline-offset: 2px; }
+  #topo { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  #topo > * { pointer-events: auto; }
+  .pil { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--botao); border: 1px solid var(--borda); font-size: 12px; color: var(--suave); }
+  .pil i { width: 8px; height: 8px; border-radius: 50%; background: var(--ouro); } .pil.ok i { background: var(--verde); } .pil.erro i { background: var(--vermelho); }
+  .acoes { display: flex; gap: 8px; }
+  .acoes button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--borda); background: var(--botao); color: var(--texto); font: inherit; font-size: 15px; font-weight: 600; }
+  #joy { left: calc(20px + env(safe-area-inset-left)); bottom: 20px; width: calc(124px * var(--esc)); height: calc(124px * var(--esc)); background: rgba(23, 25, 30, .45); }
+  #joy b { width: 46%; height: 46%; border-radius: 50%; background: rgba(255, 255, 255, .22); border: 1.5px solid var(--borda); transition: transform 60ms linear; }
+  .peq { width: calc(50px * var(--esc)); height: calc(50px * var(--esc)); font-size: calc(12px * var(--esc)); }
+  .med { width: calc(56px * var(--esc)); height: calc(56px * var(--esc)); font-size: calc(12.5px * var(--esc)); }
+  #ataque { right: calc(18px + env(safe-area-inset-right)); bottom: 18px; width: calc(78px * var(--esc)); height: calc(78px * var(--esc)); font-size: calc(14px * var(--esc)); border-color: var(--vermelho); background: rgba(80, 20, 28, .65); }
+  .pag { position: absolute; display: flex; flex-direction: column; gap: 6px; }
+  .pag button { width: 30px; height: 30px; border-radius: 10px; border: 1px solid var(--borda); background: var(--botao); color: var(--suave); font: inherit; font-weight: 700; }
+  .pag button.on { background: #f2ede6; color: #14101c; }
+  #leque { position: absolute; display: none; gap: 8px; }
+  #leque.on { display: flex; }
+  #leque .bt { position: static; }
+  #mira { position: absolute; top: 56px; left: 50%; translate: -50% 0; display: none; padding: 8px 14px; border-radius: 14px; background: rgba(242, 181, 68, .92); color: #241606; font-weight: 600; }
+  #mira.on { display: block; }
+  #ponto { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid #fff; pointer-events: none; opacity: 0; transition: opacity 250ms ease; }
+  /* telas: PIN, ajustes e edição de botão */
+  .tela { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0, 0, 0, .72); z-index: 5; }
+  .tela.on { display: grid; }
+  .caixa { width: min(420px, 92vw); max-height: 92vh; overflow: auto; padding: 18px; border-radius: 18px; background: #1c1f25; border: 1px solid var(--borda); touch-action: pan-y; }
+  .caixa h2 { margin: 0 0 12px; font-size: 17px; }
+  .caixa label { display: grid; gap: 4px; margin: 0 0 10px; font-size: 12px; color: var(--suave); }
+  .caixa input, .caixa select { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda); background: #111317; color: var(--texto); font: inherit; font-size: 15px; user-select: text; -webkit-user-select: text; }
+  .caixa .lin { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .caixa button { height: 40px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--borda); background: #2a2e36; color: var(--texto); font: inherit; font-weight: 600; }
+  .caixa button.pri { background: #f2ede6; color: #14101c; border-color: transparent; }
+  .caixa p { margin: 0 0 10px; color: var(--suave); font-size: 13px; }
+  .seg { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: #111317; }
+  .seg button { flex: 1; height: 34px; border: 0; background: none; color: var(--suave); }
+  .seg button.on { background: #f2ede6; color: #14101c; }
+  .erro { color: var(--vermelho); font-size: 13px; min-height: 18px; }
+  /* barra de buffs: em cima, à esquerda, embaixo do status */
+  #buffs { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 40px); left: calc(10px + env(safe-area-inset-left)); display: flex; gap: 6px; }
+  #buffs .bt { position: relative; width: calc(42px * var(--esc)); height: calc(42px * var(--esc)); border-radius: 10px; font-size: calc(11px * var(--esc)); }
+  .bt .tm { position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 0; background: rgba(0, 0, 0, .72); font-size: calc(10px * var(--esc)); font-weight: 700; color: #fff; text-align: center; line-height: 1.2; }
+  .bt .tm:empty { display: none; }
+  .bt.pronto { border-color: var(--ouro); animation: pisca 1s ease-in-out infinite; }
+  @keyframes pisca { 50% { box-shadow: 0 0 0 3px rgba(242, 181, 68, .65); } }
+  @media (prefers-reduced-motion: reduce) { .bt.pronto { animation: none; box-shadow: 0 0 0 3px rgba(242, 181, 68, .65); } }
+  /* configurar hotkeys */
+  #cfgAviso { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 96px); left: 50%; translate: -50% 0; display: none; padding: 8px 14px; border-radius: 14px; background: rgba(242, 181, 68, .94); color: #241606; font-weight: 600; white-space: nowrap; }
+  .configurando #cfgAviso { display: block; }
+  .configurando .bt[data-ed] { outline: 2px dashed var(--ouro); outline-offset: 2px; }
+  .configurando .bt.vazio { opacity: .8; }
+  body.cfg-escuro video { filter: brightness(.45); }
+  .opc { display: flex !important; align-items: center; gap: 10px; width: 100%; height: auto !important; min-height: 46px; padding: 5px 10px !important; margin-bottom: 6px; text-align: left; }
+  .opc img, .opc i { width: 34px; height: 34px; border-radius: 8px; flex: none; background: #111317; }
+  .opc span { flex: 1; line-height: 1.25; } .opc small { color: var(--suave); font-weight: 500; }
+  .opc.usado { opacity: .55; }
+  #escLista { max-height: 46vh; overflow: auto; margin-bottom: 8px; }
+  #girar { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 30px; background: #000; color: var(--suave); z-index: 4; }
+  @media (orientation: portrait) { #girar { display: grid; } }
+</style>
+</head>
+<body>
+<video id="video" muted autoplay playsinline></video>
+<div id="toque"></div>
+<div id="ponto"></div>
+
+<div id="ui">
+  <div id="topo">
+    <span class="pil" id="st"><i></i><span>Conectando…</span></span>
+    <div class="acoes">
+      <button id="bChat" aria-label="Chat">✎</button>
+      <button id="bEsc" aria-label="Esc">Esc</button>
+      <button id="bAjustes" aria-label="Ajustes">⚙</button>
+      <button id="bCheia" aria-label="Tela cheia">⛶</button>
+    </div>
+  </div>
+  <div class="bt" id="joy"><b></b></div>
+  <div id="pocoes"></div>
+  <div class="bt med" id="bFerr" data-ed="ferr">🛠<small>ferram.</small></div>
+  <div id="leque"></div>
+  <div class="bt" id="ataque" data-ed="ataque"></div>
+  <div id="magias"></div>
+  <div class="pag" id="paginas"></div>
+  <div id="buffs"></div>
+  <div id="cfgAviso">Toque num lugar para escolher a magia · <u id="cfgFim">concluir</u></div>
+  <div id="mira">Toque no chão para usar · <u id="cancMira">cancelar</u></div>
+</div>
+
+<div id="girar"><div><b style="color:#fff;font-size:18px">Vire o celular</b><br>O jogo fica deitado (paisagem).</div></div>
+
+<div class="tela" id="telaPin"><div class="caixa">
+  <h2>Conectar ao PC</h2>
+  <p>Digite o PIN que aparece na janela do Bloodpedia Remoto no computador.</p>
+  <label>PIN<input id="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <div class="erro" id="pinErro"></div>
+  <div class="lin"><button class="pri" id="pinOk">Conectar</button></div>
+</div></div>
+
+<div class="tela" id="telaAjustes"><div class="caixa">
+  <h2>Ajustes</h2>
+  <label>Magias</label>
+  <div class="seg" id="segModo"><button data-v="paginas">3 páginas (roda)</button><button data-v="fileiras">3 fileiras</button></div>
+  <label style="margin-top:12px">Andar com</label>
+  <div class="seg" id="segAndar"><button data-v="setas">Setas</button><button data-v="wasd">W A S D</button></div>
+  <label style="margin-top:12px" id="qtdTitulo">Magias em cada fileira</label>
+  <div class="lin" id="qtdLin" style="margin-top:0"></div>
+  <label style="margin-top:12px">Tamanho dos botões <input type="range" id="rTam" min="0.75" max="1.35" step="0.05"></label>
+  <label>Transparência dos controles <input type="range" id="rOp" min="0.35" max="1" step="0.05"></label>
+  <div class="lin">
+    <button class="pri" id="bImportar">Importar barra do jogo</button>
+    <button class="pri" id="bConfig">Configurar hotkeys</button>
+    <button id="bEditar">Editar botões</button>
+    <button id="bFechar">Fechar</button>
+  </div>
+  <div class="lin">
+    <button id="bPadrao">Restaurar padrão</button>
+    <button id="bSair">Trocar PIN</button>
+  </div>
+  <div class="lin" id="linApp" style="display:none">
+    <button id="bAtualizarApp">Atualizar app</button>
+    <button id="bTrocarPc">Trocar PC</button>
+    <small id="verApp" style="align-self:center;color:var(--suave)"></small>
+  </div>
+  <p style="margin-top:12px">Em <b>Editar botões</b>, toque em qualquer botão para mudar o nome, a tecla e a cor. Toque em ⚙ de novo para sair da edição.</p>
+</div></div>
+
+<div class="tela" id="telaImportar"><div class="caixa">
+  <h2>Importar barra do jogo</h2>
+  <p>Escolha a barra de atalhos do personagem que está jogando. Magias e itens viram botões com ícone, tecla, tempo de recarga e quantidade.</p>
+  <div id="impLista"><p>Lendo o jogo…</p></div>
+  <div class="erro" id="impErro"></div>
+  <div class="lin"><button id="impFechar">Fechar</button></div>
+</div></div>
+
+<div class="tela" id="telaEscolher"><div class="caixa">
+  <h2 id="escTitulo">Escolher</h2>
+  <p id="escDica"></p>
+  <div id="escLista"></div>
+  <label id="escRepL" style="display:none">Avisar para usar de novo a cada (segundos)<input id="escRep" type="number" inputmode="numeric" min="5" max="3600"></label>
+  <div class="lin"><button id="escVazio">Deixar vazio</button><button id="escManual">Tecla manual</button><button id="escCanc">Cancelar</button></div>
+</div></div>
+
+<div class="tela" id="telaBotao"><div class="caixa">
+  <h2 id="edTitulo">Botão</h2>
+  <label>Nome<input id="edRotulo" maxlength="10" autocomplete="off"></label>
+  <label>Tecla do jogo<input id="edTecla" list="teclas" maxlength="10" autocomplete="off" placeholder="1, F1, Q, Space…"></label>
+  <datalist id="teclas"></datalist>
+  <label>Segurar junto<select id="edMod"><option value="">nada</option><option value="ctrl">Ctrl</option><option value="shift">Shift</option><option value="alt">Alt</option></select></label>
+  <label>Cor<select id="edCor"><option value="">padrão</option><option value="vermelho">vermelho</option><option value="azul">azul</option><option value="verde">verde</option><option value="ouro">dourado</option><option value="roxo">roxo</option></select></label>
+  <p id="edLigado" style="display:none"></p>
+  <div class="erro" id="edErro"></div>
+  <div class="lin"><button class="pri" id="edOk">Salvar</button><button id="edCanc">Cancelar</button><button id="edLimpar">Esvaziar</button></div>
+</div></div>
+
+<script>
+// ---------------- configuração (fica salva neste celular) ----------------
+const PADRAO = () => ({
+  modo: "paginas", andar: "setas", esc: 1, op: 0.85, pagina: 0,
+  ataque: { rotulo: "Atacar", tecla: "Space", mod: "" },
+  pocoes: [{ rotulo: "Vida", tecla: "F1", mod: "", cor: "vermelho" }, { rotulo: "Mana", tecla: "F2", mod: "", cor: "azul" }],
+  ferr: [{ rotulo: "Picareta", tecla: "F9", mod: "" }, { rotulo: "Pá", tecla: "F10", mod: "" }, { rotulo: "Corda", tecla: "F11", mod: "" }, { rotulo: "Vara", tecla: "F12", mod: "" }],
+  // 18 magias = 3 páginas (ou 3 fileiras) de 6
+  // 3 fileiras (ou páginas) de até 9 magias; qtd = quantas cada uma mostra (3 a 9)
+  qtd: [6, 6, 6],
+  // barra de buffs: 6 lugares; repetir = de quanto em quanto tempo avisar para usar de novo (ms)
+  buffs: Array.from({ length: 6 }, () => ({ rotulo: "", tecla: "", mod: "", cor: "" })),
+  lista: [], // tudo que veio da barra do jogo (para escolher em "Configurar hotkeys")
+  magias: deSeis(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Q", "E", "F3", "F4", "F5", "F6", "F7", "F8"].map((t) => ({ rotulo: t, tecla: t, mod: "", cor: "" }))),
+});
+// 18 botões (3 × 6, formato antigo) -> 27 lugares (3 × 9)
+function deSeis(l) { const v = () => ({ rotulo: "", tecla: "", mod: "", cor: "" }); const r = Array.from({ length: 27 }, v); l.forEach((b, i) => (r[Math.floor(i / 6) * 9 + (i % 6)] = b)); return r; }
+let cfg;
+try { cfg = Object.assign(PADRAO(), JSON.parse(localStorage.getItem("bpr-cfg") || "{}")); } catch { cfg = PADRAO(); }
+if (cfg.magias.length === 18) cfg.magias = deSeis(cfg.magias);
+if (!Array.isArray(cfg.qtd) || cfg.qtd.length !== 3) cfg.qtd = [6, 6, 6];
+if (!Array.isArray(cfg.buffs)) cfg.buffs = PADRAO().buffs;
+if (!Array.isArray(cfg.lista)) cfg.lista = [];
+const salvar = () => { try { localStorage.setItem("bpr-cfg", JSON.stringify(cfg)); } catch {} };
+let PIN = localStorage.getItem("bpr-pin") || new URLSearchParams(location.search).get("pin") || "";
+
+const $ = (s) => document.querySelector(s);
+const ui = $("#ui"), video = $("#video");
+const TECLAS = ["1","2","3","4","5","6","7","8","9","0",...Array.from({ length: 12 }, (_, i) => "F" + (i + 1)),..."QWERTYUIOPASDFGHJKLZXCVBNM".split(""),"Space","Enter","Esc","Tab","Up","Down","Left","Right","Home","End","PageUp","PageDown"];
+$("#teclas").innerHTML = TECLAS.map((t) => `<option value="${t}">`).join("");
+
+// ---------------- envio de entrada para o PC ----------------
+// Com o vídeo conectado, vai pelo canal de comandos do WebRTC (mais rápido); sem ele, por HTTP.
+let fila = [], enviando = false, canal = null;
+function enviar(ev) {
+  if (canal && canal.readyState === "open") { try { canal.send(JSON.stringify([ev])); return; } catch {} }
+  fila.push(ev); if (!enviando) despacha();
+}
+async function despacha() {
+  if (!fila.length) { enviando = false; return; }
+  enviando = true; const lote = fila; fila = [];
+  try { await fetch("/entrada", { method: "POST", headers: { "X-Pin": PIN, "Content-Type": "text/plain" }, body: JSON.stringify(lote), keepalive: true }); } catch {}
+  despacha();
+}
+const tecla = (b, acao = "tocar") => enviar({ t: "tecla", tecla: b.tecla, mod: b.mod || "", acao });
+// no app Android a vibração vai pelo próprio app (o navegador interno não vibra)
+const vibra = (ms = 12) => { try { if (window.App) App.vibrar(JSON.stringify(ms)); else navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// coordenada do toque (na tela) → posição 0..1 dentro do vídeo (que fica centralizado, sem distorcer)
+function noJogo(cx, cy) {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
+  const W = innerWidth, H = innerHeight, s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s, x0 = (W - w) / 2, y0 = (H - h) / 2;
+  const x = (cx - x0) / w, y = (cy - y0) / h;
+  return x < 0 || y < 0 || x > 1 || y > 1 ? null : { x, y };
+}
+function marca(x, y) { const p = $("#ponto"); p.style.left = x + "px"; p.style.top = y + "px"; p.style.transition = "none"; p.style.opacity = 1; requestAnimationFrame(() => { p.style.transition = ""; p.style.opacity = 0; }); }
+
+// ---------------- gestos na tela do jogo ----------------
+// toque = clique · segurar = clique direito (usar/olhar) · segurar e arrastar = mover item
+let mira = false, gesto = null;
+const toque = $("#toque");
+toque.addEventListener("pointerdown", (e) => {
+  if (gesto) return;
+  toque.setPointerCapture(e.pointerId);
+  gesto = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), movel: false, longo: false };
+  gesto.timer = setTimeout(() => { if (gesto && !gesto.movel) { gesto.longo = true; vibra(18); } }, 420);
+});
+toque.addEventListener("pointermove", (e) => {
+  if (!gesto || e.pointerId !== gesto.id) return;
+  if (Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y) > 14) gesto.movel = true;
+});
+const fimGesto = (e) => {
+  if (!gesto || e.pointerId !== gesto.id) return;
+  clearTimeout(gesto.timer);
+  const a = noJogo(gesto.x, gesto.y), b = noJogo(e.clientX, e.clientY);
+  if (e.type === "pointerup" && a) {
+    if (gesto.movel && b) { enviar({ t: "arrastar", x: a.x, y: a.y, x2: b.x, y2: b.y }); marca(e.clientX, e.clientY); }
+    else if (mira) { enviar({ t: "clique", x: a.x, y: a.y, botao: "esq" }); mira = false; $("#mira").classList.remove("on"); marca(gesto.x, gesto.y); }
+    else { enviar({ t: "clique", x: a.x, y: a.y, botao: gesto.longo ? "dir" : "esq" }); marca(gesto.x, gesto.y); }
+  }
+  gesto = null;
+};
+toque.addEventListener("pointerup", fimGesto);
+toque.addEventListener("pointercancel", fimGesto);
+addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------------- analógico (andar) ----------------
+const joy = $("#joy"), knob = joy.querySelector("b");
+let joyId = null, presas = new Set(), repete = 0;
+const DIRS = { setas: { c: "Up", b: "Down", e: "Left", d: "Right" }, wasd: { c: "W", b: "S", e: "A", d: "D" } };
+function setDirecoes(novas) {
+  for (const k of presas) if (!novas.has(k)) enviar({ t: "tecla", tecla: k, acao: "cima" });
+  for (const k of novas) if (!presas.has(k)) enviar({ t: "tecla", tecla: k, acao: "baixo" });
+  presas = novas;
+  clearInterval(repete);
+  // reenvia "tecla apertada" enquanto o polegar segura, como o teclado faz quando você segura a seta
+  if (presas.size) repete = setInterval(() => { for (const k of presas) enviar({ t: "tecla", tecla: k, acao: "baixo" }); }, 180);
+}
+joy.addEventListener("pointerdown", (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); moveJoy(e); });
+joy.addEventListener("pointermove", (e) => { if (e.pointerId === joyId) moveJoy(e); });
+const soltaJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; knob.style.transform = ""; setDirecoes(new Set()); };
+joy.addEventListener("pointerup", soltaJoy); joy.addEventListener("pointercancel", soltaJoy);
+function moveJoy(e) {
+  const r = joy.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const d = Math.hypot(dx, dy);
+  const lim = Math.min(d, R * 0.62); const ang = Math.atan2(dy, dx);
+  knob.style.transform = `translate(${Math.cos(ang) * lim}px, ${Math.sin(ang) * lim}px)`;
+  const nov = new Set(); const D = DIRS[cfg.andar];
+  if (d > R * 0.28) {
+    const g = ((ang * 180) / Math.PI + 360) % 360; // 0 = direita, 90 = baixo
+    if (g > 292.5 || g < 67.5) nov.add(D.d); if (g > 112.5 && g < 247.5) nov.add(D.e);
+    if (g > 22.5 && g < 157.5) nov.add(D.b); if (g > 202.5 && g < 337.5) nov.add(D.c);
+  }
+  const igual = nov.size === presas.size && [...nov].every((k) => presas.has(k));
+  if (!igual) { vibra(6); setDirecoes(nov); }
+}
+addEventListener("blur", () => setDirecoes(new Set()));
+
+// ---------------- botões (magias, poções, ataque, ferramentas) ----------------
+let editando = false, configurando = false;
+const mostrarVazios = () => editando || configurando;
+const buffFim = {}; // ed do buff -> quando avisar de novo
+function botao(b, cls, ed) {
+  const el = document.createElement("div");
+  el.className = "bt " + cls; el.dataset.ed = ed; if (b.cor) el.dataset.cor = b.cor;
+  const tk = (b.mod ? b.mod[0].toUpperCase() + "+" : "") + b.tecla;
+  if (!b.tecla) { el.classList.add("vazio"); el.innerHTML = "+"; }
+  else if (b.icone) {
+    el.classList.add("ic"); el.style.backgroundImage = `url("${b.icone}?pin=${PIN}")`; el.title = b.rotulo;
+    el.innerHTML = `<span class="tk">${esc(tk)}</span>`;
+  } else el.innerHTML = `${esc(b.rotulo)}${b.rotulo.toLowerCase() !== b.tecla.toLowerCase() ? `<small>${esc(tk)}</small>` : ""}`;
+  if (b.item) { el.dataset.item = b.item; el.insertAdjacentHTML("beforeend", `<span class="qt"></span>`); }
+  if (ed.startsWith("buff")) { if (b.tecla) el.insertAdjacentHTML("beforeend", `<span class="tm"></span>`); }
+  else if (b.magia && b.recarga) { el.dataset.magia = b.magia; el.insertAdjacentHTML("beforeend", `<span class="cd"></span>`); }
+  el.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (configurando) { abrirEscolha(ed); return; }
+    if (editando) { abrirEdicao(ed); return; }
+    if (!b.tecla) return;
+    if (ed.startsWith("buff") && !(reais && b.magia)) buffFim[ed] = Date.now() + (b.repetir || b.recarga || 60000);
+    el.classList.add("ap"); vibra(10); tecla(b);
+    if (b.magia && b.recarga && !((recargas[b.magia] || 0) > Date.now())) recargas[b.magia] = Date.now() + b.recarga;
+    if (ed.startsWith("ferr")) { mira = true; $("#mira").classList.add("on"); $("#leque").classList.remove("on"); }
+  });
+  const solta = () => el.classList.remove("ap");
+  el.addEventListener("pointerup", solta); el.addEventListener("pointercancel", solta); el.addEventListener("pointerleave", solta);
+  return el;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function desenhar() {
+  document.documentElement.style.setProperty("--esc", cfg.esc);
+  document.documentElement.style.setProperty("--op", cfg.op);
+  const S = cfg.esc, A = 78 * S, base = 18;
+  // ataque
+  const at = $("#ataque"); at.replaceWith(Object.assign(botao(cfg.ataque, "", "ataque"), { id: "ataque" }));
+  // poções ao lado do analógico
+  const po = $("#pocoes"); po.innerHTML = "";
+  cfg.pocoes.forEach((p, i) => { const el = botao(p, "med", "pocao" + i); el.style.left = `calc(${(150 + i * 64) * S}px + env(safe-area-inset-left))`; el.style.bottom = "22px"; po.appendChild(el); });
+  const bf = $("#bFerr"); bf.style.left = `calc(${(150 + cfg.pocoes.length * 64) * S}px + env(safe-area-inset-left))`; bf.style.bottom = "22px";
+  const le = $("#leque"); le.innerHTML = ""; le.style.left = bf.style.left; le.style.bottom = `${22 + 64 * S}px`;
+  cfg.ferr.forEach((f, i) => le.appendChild(botao(f, "med", "ferr" + i)));
+  // magias
+  const mg = $("#magias"), pg = $("#paginas"); mg.innerHTML = ""; pg.innerHTML = "";
+  const cx = innerWidth - base - A / 2, cy = innerHeight - base - A / 2;
+  if (cfg.modo === "paginas") {
+    // roda: as magias da página atual (3 a 9) em dois anéis em volta do ataque, da esquerda até em cima:
+    // até 3 no anel de dentro, o resto no de fora
+    const n = cfg.qtd[cfg.pagina], tam = 50 * S, dentro = Math.min(3, n), fora = n - dentro;
+    const arco = (k, i) => (k === 1 ? 225 : 178 + (94 * i) / (k - 1));
+    const POS = [...Array.from({ length: dentro }, (_, i) => [100, arco(dentro, i)]), ...Array.from({ length: fora }, (_, i) => [166, arco(fora, i)])];
+    POS.forEach((p, i) => {
+      const idx = cfg.pagina * 9 + i, m = cfg.magias[idx];
+      const R = p[0] * S, ang = (p[1] * Math.PI) / 180;
+      if (!m.tecla && !mostrarVazios()) return;
+      const el = botao(m, "peq", "magia" + idx);
+      el.style.left = cx + R * Math.cos(ang) - tam / 2 + "px"; el.style.top = cy + R * Math.sin(ang) - tam / 2 + "px";
+      mg.appendChild(el);
+    });
+    pg.style.right = `${base + A / 2 + (fora ? 198 : 132) * S}px`; pg.style.bottom = `${base}px`;
+    [0, 1, 2].reverse().forEach((n) => { const b = document.createElement("button"); b.textContent = n + 1; if (n === cfg.pagina) b.className = "on";
+      b.addEventListener("pointerdown", (e) => { e.stopPropagation(); cfg.pagina = n; salvar(); vibra(8); desenhar(); }); pg.appendChild(b); });
+  } else {
+    // 3 fileiras (3 a 9 botões cada), uma acima da outra, à esquerda do ataque
+    const tam = 46 * S, gap = 6;
+    for (let f = 0; f < 3; f++) for (let c = 0; c < cfg.qtd[f]; c++) {
+      const idx = f * 9 + c; if (!cfg.magias[idx].tecla && !mostrarVazios()) continue;
+      const el = botao(cfg.magias[idx], "peq", "magia" + idx);
+      el.style.width = el.style.height = tam + "px";
+      el.style.right = `${base + A + 10 + (cfg.qtd[f] - 1 - c) * (tam + gap)}px`; el.style.bottom = `${base + (2 - f) * (tam + gap)}px`;
+      mg.appendChild(el);
+    }
+  }
+  // barra de buffs
+  const bb = $("#buffs"); bb.innerHTML = "";
+  cfg.buffs.forEach((b, i) => { if (!b.tecla && !mostrarVazios()) return; bb.appendChild(botao(b, "", "buff" + i)); });
+  ui.classList.toggle("editando", editando);
+  ui.classList.toggle("configurando", configurando);
+  document.body.classList.toggle("cfg-escuro", configurando);
+  pintaQtd();
+}
+
+// ---------------- recarga das magias e quantidade dos itens ----------------
+// Recarga REAL: o programa do PC lê da memória do jogo o fim da recarga de cada magia (o mesmo tempo da barra do jogo),
+// inclusive de magia usada pelo teclado do PC. Sem essa leitura, conta a partir do toque (tempo do arquivo de magias).
+const recargas = {};                 // estimativa local: id -> fim
+let reais = null;                    // leitura do jogo: id -> { fim, total } (null = ainda sem leitura)
+setInterval(async () => {
+  if (document.hidden || !PIN) return;
+  try {
+    const t0 = Date.now(), r = await (await fetch("/recargas", { headers: { "X-Pin": PIN } })).json();
+    if (!r.ok) return;
+    const meio = (t0 + Date.now()) / 2, novo = {};
+    for (const [id, [resta, total]] of Object.entries(r.rec)) novo[id] = { fim: meio + resta, total };
+    reais = novo;
+  } catch {}
+}, 500);
+const fimDe = (id) => (reais ? (reais[id] ? reais[id].fim : 0) : recargas[id] || 0);
+const totalDe = (id, b) => (reais && reais[id] ? reais[id].total : b.recarga);
+(function laco() {
+  const agora = Date.now();
+  document.querySelectorAll(".bt[data-magia]").forEach((el) => {
+    const id = el.dataset.magia, fim = fimDe(id), cd = el.querySelector(".cd"), b = alvo(el.dataset.ed);
+    if (fim > agora && b) { const r = fim - agora; cd.classList.add("on"); cd.style.setProperty("--p", Math.min(100, (100 * r) / totalDe(id, b)) + "%"); cd.textContent = r >= 10000 ? Math.ceil(r / 1000) : (r / 1000).toFixed(1); }
+    else if (cd.classList.contains("on")) { cd.classList.remove("on"); cd.textContent = ""; }
+  });
+  document.querySelectorAll("#buffs .bt[data-ed]").forEach((el) => {
+    const tm = el.querySelector(".tm"); if (!tm) return;
+    const b = alvo(el.dataset.ed);
+    // com leitura do jogo: o buff mostra a recarga real e pisca "usar" quando ela acaba
+    // (vale também para buff usado pelo teclado do PC: quando a recarga real aparece, o botão passa a acompanhar)
+    let fim;
+    if (reais && b && b.magia) { const f = fimDe(b.magia); if (f > agora) buffFim[el.dataset.ed] = f; fim = f > agora ? f : buffFim[el.dataset.ed] ? agora - 1 : 0; }
+    else fim = buffFim[el.dataset.ed];
+    if (!fim) { tm.textContent = ""; el.classList.remove("pronto"); return; }
+    const r = fim - agora;
+    if (r > 0) { const s = Math.ceil(r / 1000); tm.textContent = s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : s + "s"; el.classList.remove("pronto"); }
+    else { tm.textContent = "usar"; if (!el.classList.contains("pronto")) { el.classList.add("pronto"); vibra([30, 60, 30]); } }
+  });
+  requestAnimationFrame(laco);
+})();
+let qtds = {};
+function pintaQtd() {
+  document.querySelectorAll(".bt[data-item] .qt").forEach((q) => { const v = qtds[q.parentNode.dataset.item]; q.textContent = v == null || v < 0 ? "" : v; q.classList.toggle("zero", v === 0); });
+}
+setInterval(async () => {
+  const ids = [...new Set([...cfg.pocoes, ...cfg.ferr, ...cfg.magias].filter((b) => b.item).map((b) => b.item))];
+  if (!ids.length || document.hidden || !PIN) return;
+  try { const r = await (await fetch("/qtd?itens=" + ids.join(","), { headers: { "X-Pin": PIN } })).json(); if (r.ok) { qtds = r.qtd; pintaQtd(); } } catch {}
+}, 2000);
+
+// ---------------- importar a barra de atalhos do jogo ----------------
+const curto = (s) => (s.length <= 10 ? s : s.split(" ").filter((p) => p.length > 2).map((p) => p.slice(0, 4)).join(" ").slice(0, 10));
+function paraBotao(a) {
+  const n = Math.max(1, a.nivel || 1);
+  return { rotulo: curto(a.nome || a.tecla), tecla: a.tecla, mod: a.mod || "", cor: a.tipo === "pocao" ? (/mana/i.test(a.nome) ? "azul" : /vida/i.test(a.nome) ? "vermelho" : "") : "",
+    icone: a.icone || "", magia: a.magia || 0, item: a.item || 0, nome: a.nome, nivel: n, recarga: a.recargas ? a.recargas[Math.min(n, a.recargas.length) - 1] || 0 : 0 };
+}
+function importar(c) {
+  const usaveis = c.atalhos.filter((a) => a.tecla).sort((a, b) => a.slot - b.slot);
+  const novos = usaveis.map(paraBotao);
+  const lugares = [...cfg.magias, ...cfg.buffs, ...cfg.pocoes, ...cfg.ferr];
+  if (cfg.conjunto === c.id && lugares.some((b) => b.magia || b.item)) {
+    let at = 0;
+    for (const b of lugares) {
+      if (!b.magia && !b.item) continue;
+      const n = novos.find((x) => (b.magia && x.magia === b.magia) || (b.item && x.item === b.item));
+      if (n) { const { cor, repetir, rotulo } = b; Object.assign(b, n, { cor: cor || n.cor, repetir, rotulo: rotulo || n.rotulo }); at++; }
+    }
+    cfg.lista = novos; salvar(); desenhar();
+    return `Atualizado: ${at} botões com tecla, ícone e recarga do jogo. Seus lugares foram mantidos (use Configurar hotkeys para mudar).`;
+  }
+  cfg.lista = novos;
+  const pocoes = usaveis.filter((a) => a.tipo === "pocao").slice(0, 3), ferr = usaveis.filter((a) => a.tipo === "ferramenta").slice(0, 4);
+  const resto = usaveis.filter((a) => !pocoes.includes(a) && !ferr.includes(a));
+  if (pocoes.length) cfg.pocoes = pocoes.map(paraBotao);
+  if (ferr.length) cfg.ferr = ferr.map(paraBotao);
+  // preenche as fileiras/páginas na ordem, respeitando quantos botões cada uma mostra
+  cfg.magias = Array.from({ length: 27 }, () => ({ rotulo: "", tecla: "", mod: "", cor: "" }));
+  let k = 0;
+  for (let f = 0; f < 3; f++) for (let c = 0; c < cfg.qtd[f] && k < resto.length; c++) cfg.magias[f * 9 + c] = paraBotao(resto[k++]);
+  cfg.conjunto = c.id; cfg.pagina = 0; salvar(); desenhar();
+  const sem = c.atalhos.length - usaveis.length, sobra = resto.length - k;
+  return `Importado: ${resto.length - sobra} magias/itens e ${pocoes.length} poções${ferr.length ? ", " + ferr.length + " ferramentas" : ""}.${sem ? ` ${sem} atalho(s) sem tecla ficaram de fora.` : ""}${sobra ? ` ${sobra} não couberam.` : ""}`;
+}
+async function abrirImportar() {
+  $("#telaAjustes").classList.remove("on"); $("#telaImportar").classList.add("on");
+  const L = $("#impLista"); L.innerHTML = "<p>Lendo o jogo…</p>"; $("#impErro").textContent = "";
+  let r; try { r = await (await fetch("/barra", { headers: { "X-Pin": PIN } })).json(); } catch { r = { ok: false, erro: "Sem resposta do PC" }; }
+  if (!r.ok) { L.innerHTML = ""; $("#impErro").textContent = r.erro || "Não deu para ler a barra"; return; }
+  L.innerHTML = "";
+  r.conjuntos.forEach((c) => {
+    const b = document.createElement("button"); b.className = "conj";
+    const ic = c.atalhos.filter((a) => a.icone).slice(0, 6).map((a) => `<img src="${a.icone}?pin=${PIN}" alt="">`).join("");
+    b.innerHTML = `<span>Barra ${c.id + 1}${cfg.conjunto === c.id ? " · em uso" : ""}<br><small>${c.atalhos.filter((a) => a.magia).length} magias · ${c.atalhos.filter((a) => a.item).length} itens</small></span>${ic}`;
+    b.onclick = () => { const msg = importar(c); L.innerHTML = `<p>${esc(msg)}</p>`; };
+    L.appendChild(b);
+  });
+  if (!r.conjuntos.length) $("#impErro").textContent = "Nenhuma barra com atalhos encontrada.";
+}
+$("#bImportar").onclick = abrirImportar;
+$("#impFechar").onclick = () => $("#telaImportar").classList.remove("on");
+$("#bFerr").addEventListener("pointerdown", (e) => { e.stopPropagation(); if (editando || configurando) { $("#leque").classList.add("on"); return; } vibra(8); $("#leque").classList.toggle("on"); });
+$("#cancMira").addEventListener("pointerdown", (e) => { e.stopPropagation(); mira = false; $("#mira").classList.remove("on"); });
+addEventListener("resize", desenhar);
+
+// ---------------- edição de um botão ----------------
+let editado = null;
+function alvo(ed) {
+  if (ed === "ataque") return cfg.ataque;
+  if (ed.startsWith("pocao")) return cfg.pocoes[+ed.slice(5)];
+  if (ed.startsWith("ferr")) return cfg.ferr[+ed.slice(4)];
+  if (ed.startsWith("magia")) return cfg.magias[+ed.slice(5)];
+  if (ed.startsWith("buff")) return cfg.buffs[+ed.slice(4)];
+}
+function abrirEdicao(ed) {
+  const b = alvo(ed); if (!b) return; editado = ed;
+  $("#edTitulo").textContent = ed === "ataque" ? "Botão de ataque" : ed.startsWith("pocao") ? "Poção" : ed.startsWith("ferr") ? "Ferramenta" : ed.startsWith("buff") ? "Buff" : "Magia";
+  $("#edLigado").style.display = b.nome ? "" : "none"; $("#edLigado").textContent = b.nome ? "Do jogo: " + b.nome + (b.recarga ? " · recarga " + b.recarga / 1000 + " s" : "") : "";
+  $("#edRotulo").value = b.rotulo; $("#edTecla").value = b.tecla; $("#edMod").value = b.mod || ""; $("#edCor").value = b.cor || ""; $("#edErro").textContent = "";
+  $("#telaBotao").classList.add("on");
+}
+$("#edLimpar").onclick = () => { const b = alvo(editado); for (const k of Object.keys(b)) delete b[k]; Object.assign(b, { rotulo: "", tecla: "", mod: "", cor: "" }); salvar(); $("#telaBotao").classList.remove("on"); desenhar(); };
+$("#edCanc").onclick = () => $("#telaBotao").classList.remove("on");
+$("#edOk").onclick = () => {
+  const t = $("#edTecla").value.trim(), ok = TECLAS.find((x) => x.toLowerCase() === t.toLowerCase());
+  if (!ok) { $("#edErro").textContent = "Tecla não reconhecida. Use 0–9, A–Z, F1–F12, Space, Enter…"; return; }
+  const b = alvo(editado); if (b.tecla !== ok) { delete b.icone; delete b.magia; delete b.item; delete b.recarga; delete b.nome; }
+  b.rotulo = $("#edRotulo").value.trim() || ok; b.tecla = ok; b.mod = $("#edMod").value; b.cor = $("#edCor").value;
+  salvar(); $("#telaBotao").classList.remove("on"); desenhar();
+};
+
+// ---------------- configurar hotkeys ----------------
+// Mostra todos os lugares (roda/fileiras, buffs, poções, ferramentas); tocar num lugar abre a lista do que veio do jogo.
+let escolhendo = null;
+const nomeLugar = (ed) => ed.startsWith("buff") ? "Buff " + (+ed.slice(4) + 1) : ed.startsWith("pocao") ? "Poção " + (+ed.slice(5) + 1) : ed.startsWith("ferr") ? "Ferramenta " + (+ed.slice(4) + 1) : ed === "ataque" ? "Ataque" : (cfg.modo === "paginas" ? "Roda, página " : "Fileira ") + (Math.floor(+ed.slice(5) / 9) + 1);
+function ondeEsta(o) {
+  const l = [["magia", cfg.magias], ["buff", cfg.buffs], ["pocao", cfg.pocoes], ["ferr", cfg.ferr]];
+  for (const [p, v] of l) for (let i = 0; i < v.length; i++) if ((o.magia && v[i].magia === o.magia) || (o.item && v[i].item === o.item)) return p + i;
+  return null;
+}
+function abrirEscolha(ed) {
+  escolhendo = ed; const b = alvo(ed); if (!b) return;
+  const buff = ed.startsWith("buff");
+  $("#escTitulo").textContent = nomeLugar(ed);
+  $("#escRepL").style.display = buff ? "" : "none";
+  // vazio = usa a recarga da magia escolhida; o usuário pode digitar outro tempo
+  $("#escRep").value = buff && b.repetir ? Math.round(b.repetir / 1000) : ""; $("#escRep").placeholder = "recarga da magia"; delete $("#escRep").dataset.mexeu;
+  const L = $("#escLista"); L.innerHTML = "";
+  if (!cfg.lista.length) {
+    $("#escDica").textContent = "Primeiro importe a barra do jogo: as magias e itens dela aparecem aqui para escolher.";
+    const bi = document.createElement("button"); bi.className = "pri"; bi.textContent = "Importar barra do jogo";
+    bi.onclick = () => { $("#telaEscolher").classList.remove("on"); abrirImportar(); };
+    L.appendChild(bi);
+  } else {
+    $("#escDica").textContent = buff ? "Escolha a magia de buff. Ao usar, conta o tempo e pisca quando for hora de usar de novo." : "Escolha o que vai neste lugar.";
+    // poções primeiro nos lugares de poção; magias primeiro nos outros
+    const peso = (o) => (ed.startsWith("pocao") ? (o.item ? 0 : 1) : o.magia ? 0 : 1);
+    [...cfg.lista].sort((x, y) => peso(x) - peso(y)).forEach((o) => {
+      const onde = ondeEsta(o), aqui = (o.magia && b.magia === o.magia) || (o.item && b.item === o.item);
+      const bt = document.createElement("button"); bt.className = "opc" + (onde && !aqui ? " usado" : "");
+      const tk = (o.mod ? o.mod[0].toUpperCase() + "+" : "") + o.tecla;
+      const extra = aqui ? "neste lugar" : onde ? "já em " + nomeLugar(onde).toLowerCase() + " (toque para mover)" : o.recarga ? "recarga " + o.recarga / 1000 + " s" : o.item ? "item" : "";
+      bt.innerHTML = `${o.icone ? `<img src="${o.icone}?pin=${PIN}" alt="">` : "<i></i>"}<span>${esc(o.nome || o.rotulo)}<br><small>${esc(extra)}</small></span><b>${esc(tk)}</b>`;
+      bt.onclick = () => {
+        if (onde && !aqui) { const v = alvo(onde); for (const k of Object.keys(v)) delete v[k]; Object.assign(v, { rotulo: "", tecla: "", mod: "", cor: "" }); }
+        const cor = b.cor, rep = b.repetir; for (const k of Object.keys(b)) delete b[k];
+        Object.assign(b, JSON.parse(JSON.stringify(o)), { cor: cor || o.cor || "" });
+        if (buff) { const s = +$("#escRep").value; b.repetir = s >= 5 && $("#escRep").dataset.mexeu ? s * 1000 : aqui && rep ? rep : o.recarga || 60000; }
+        salvar(); $("#telaEscolher").classList.remove("on"); desenhar();
+      };
+      L.appendChild(bt);
+    });
+  }
+  $("#telaEscolher").classList.add("on");
+}
+$("#escRep").oninput = () => ($("#escRep").dataset.mexeu = "1");
+$("#escRep").onchange = () => { const b = alvo(escolhendo), s = +$("#escRep").value; if (b && b.tecla && s >= 5) { b.repetir = s * 1000; salvar(); } };
+$("#escVazio").onclick = () => { const b = alvo(escolhendo); for (const k of Object.keys(b)) delete b[k]; Object.assign(b, { rotulo: "", tecla: "", mod: "", cor: "" }); delete buffFim[escolhendo]; salvar(); $("#telaEscolher").classList.remove("on"); desenhar(); };
+$("#escManual").onclick = () => { $("#telaEscolher").classList.remove("on"); abrirEdicao(escolhendo); };
+$("#escCanc").onclick = () => $("#telaEscolher").classList.remove("on");
+$("#bConfig").onclick = () => { configurando = true; editando = false; $("#telaAjustes").classList.remove("on"); $("#leque").classList.add("on"); desenhar(); };
+$("#cfgFim").addEventListener("pointerdown", (e) => { e.stopPropagation(); configurando = false; $("#leque").classList.remove("on"); desenhar(); });
+
+// ---------------- ajustes ----------------
+function segs() {
+  document.querySelectorAll("#segModo button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.modo));
+  document.querySelectorAll("#segAndar button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.andar));
+  $("#rTam").value = cfg.esc; $("#rOp").value = cfg.op;
+  // quantas magias em cada fileira/página (3 a 9)
+  const pag = cfg.modo === "paginas";
+  $("#qtdTitulo").textContent = pag ? "Magias em cada página da roda" : "Magias em cada fileira";
+  const L = $("#qtdLin"); L.innerHTML = "";
+  [0, 1, 2].forEach((f) => {
+    const s = document.createElement("select"); s.style.flex = "1";
+    for (let n = 3; n <= 9; n++) s.insertAdjacentHTML("beforeend", `<option value="${n}"${n === cfg.qtd[f] ? " selected" : ""}>${pag ? "Pág." : "Fil."} ${f + 1}: ${n}</option>`);
+    s.onchange = () => { cfg.qtd[f] = +s.value; salvar(); desenhar(); };
+    L.appendChild(s);
+  });
+}
+$("#bAjustes").onclick = () => { if (editando || configurando) { editando = configurando = false; desenhar(); return; } segs(); $("#telaAjustes").classList.add("on"); };
+$("#bFechar").onclick = () => $("#telaAjustes").classList.remove("on");
+document.querySelectorAll("#segModo button").forEach((b) => (b.onclick = () => { cfg.modo = b.dataset.v; salvar(); segs(); desenhar(); }));
+document.querySelectorAll("#segAndar button").forEach((b) => (b.onclick = () => { cfg.andar = b.dataset.v; salvar(); segs(); }));
+$("#rTam").oninput = (e) => { cfg.esc = +e.target.value; salvar(); desenhar(); };
+$("#rOp").oninput = (e) => { cfg.op = +e.target.value; salvar(); desenhar(); };
+$("#bEditar").onclick = () => { editando = true; $("#telaAjustes").classList.remove("on"); desenhar(); };
+$("#bPadrao").onclick = () => { if (confirm("Voltar todos os botões ao padrão?")) { cfg = PADRAO(); salvar(); segs(); desenhar(); } };
+$("#bSair").onclick = () => { localStorage.removeItem("bpr-pin"); location.reload(); };
+// dentro do app Android: já é tela cheia; atualizar o app e trocar de PC ficam nos ajustes
+if (window.App) {
+  $("#bCheia").style.display = "none"; $("#linApp").style.display = "";
+  try { $("#verApp").textContent = "app " + App.versao(); } catch {}
+  $("#bAtualizarApp").onclick = () => App.atualizar();
+  $("#bTrocarPc").onclick = () => App.trocarPc();
+}
+$("#bEsc").onclick =() => enviar({ t: "tecla", tecla: "Esc", acao: "tocar" });
+$("#bChat").onclick = () => { const s = prompt("Mensagem para o chat do jogo:"); if (s) { enviar({ t: "texto", s }); enviar({ t: "tecla", tecla: "Enter", acao: "tocar" }); } };
+$("#bCheia").onclick = async () => { try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); } catch {} };
+
+// ---------------- conexão (WebRTC) ----------------
+function status(txt, tipo) { $("#st").className = "pil " + (tipo || ""); $("#st span").textContent = txt; }
+let pc = null, ev = null, ultimaOferta = 0;
+// enquanto o vídeo não conecta, pede de novo ao PC a cada 5 s (o PC pode ter aberto depois, ou um pedido se perdeu)
+setInterval(() => {
+  if (!ev || ev.readyState !== 1 || document.hidden) return;
+  if (pc && pc.connectionState === "connected") return;
+  if (Date.now() - ultimaOferta > 8000) sinal({ tipo: "oi" });
+}, 5000);
+const sinal = (msg) => fetch("/sinal?para=host&pin=" + PIN, { method: "POST", body: JSON.stringify(msg) });
+function conectar() {
+  if (ev) ev.close();
+  ev = new EventSource("/eventos?papel=celular&pin=" + PIN);
+  ev.onopen = () => { status("Esperando o PC…"); sinal({ tipo: "oi" }); };
+  ev.onerror = () => status("Sem conexão com o PC", "erro");
+  ev.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (m.tipo === "oferta") {
+      ultimaOferta = Date.now();
+      if (pc) pc.close();
+      pc = new RTCPeerConnection({ iceServers: [] });
+      pc.onicecandidate = (x) => { if (x.candidate) sinal({ tipo: "ice", c: x.candidate }); };
+      pc.ondatachannel = (x) => { if (x.channel.label === "entrada") canal = x.channel; };
+      pc.ontrack = (x) => {
+        video.srcObject = x.streams[0] || new MediaStream([x.track]);
+        try { x.receiver.jitterBufferTarget = 0; } catch {} try { x.receiver.playoutDelayHint = 0; } catch {} // o mínimo de atraso possível
+        video.play().catch(() => {});
+      };
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") { status("Conexão caiu, tentando de novo…", "erro"); setTimeout(() => sinal({ tipo: "oi" }), 1500); } };
+      await pc.setRemoteDescription(m.sdp);
+      const r = await pc.createAnswer(); await pc.setLocalDescription(r);
+      sinal({ tipo: "resposta", sdp: pc.localDescription });
+    } else if (m.tipo === "ice" && pc) { try { await pc.addIceCandidate(m.c); } catch {} }
+  };
+}
+setInterval(async () => {
+  if (!pc || pc.connectionState !== "connected") return;
+  let fps = 0, rtt = null; const r = await pc.getStats();
+  r.forEach((x) => { if (x.type === "inbound-rtp" && x.kind === "video") fps = x.framesPerSecond || 0; if (x.type === "candidate-pair" && x.state === "succeeded" && x.nominated) rtt = x.currentRoundTripTime; });
+  status(`${Math.round(fps)} fps${rtt != null ? " · " + Math.round(rtt * 1000) + " ms" : ""}`, "ok");
+}, 1000);
+
+// ---------------- PIN ----------------
+async function testaPin(p) { try { const r = await fetch("/entrada", { method: "POST", headers: { "X-Pin": p, "Content-Type": "text/plain" }, body: "[]" }); return r.status === 204; } catch { return false; } }
+$("#pinOk").onclick = async () => {
+  let p = $("#pin").value.trim(); $("#pinErro").textContent = "";
+  if (!/^\d{6}$/.test(p)) { $("#pinErro").textContent = "O PIN tem 6 números."; return; }
+  if (!(await testaPin(p))) { $("#pinErro").textContent = "PIN incorreto. Confira na janela do PC."; return; }
+  // pareia: troca o PIN por uma chave fixa deste aparelho (o PIN muda toda vez que o programa do PC abre)
+  try { const r = await (await fetch("/parear?nome=" + encodeURIComponent(window.App ? "app Android" : "navegador"), { method: "POST", headers: { "X-Pin": p } })).json(); if (r.chave) p = r.chave; } catch {}
+  PIN = p; localStorage.setItem("bpr-pin", p); $("#telaPin").classList.remove("on"); conectar();
+};
+(async () => {
+  desenhar();
+  if (PIN && (await testaPin(PIN))) conectar(); else $("#telaPin").classList.add("on");
+})();
+</script>
+</body>
+</html>

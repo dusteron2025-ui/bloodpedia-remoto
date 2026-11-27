@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodpedia Remoto · transmissão</title>
+<style>
+  :root { color-scheme: dark; --fundo: #17191e; --cartao: #22252c; --borda: #30343c; --texto: #e9ebee; --suave: #9aa0aa; --ouro: #f2b544; --verde: #35d07f; --vermelho: #ff5a64; }
+  body { margin: 0; min-height: 100vh; background: var(--fundo); color: var(--texto); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; display: grid; place-items: center; }
+  main { width: min(560px, 92vw); padding: 28px; border-radius: 20px; background: var(--cartao); border: 1px solid var(--borda); }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  p { margin: 6px 0; color: var(--suave); }
+  button { height: 42px; padding: 0 18px; border: 0; border-radius: 12px; background: #f2ede6; color: #14101c; font: inherit; font-weight: 600; cursor: pointer; }
+  button.leve { background: #2e323a; color: var(--texto); }
+  .linha { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  .st { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; }
+  .st i { width: 9px; height: 9px; border-radius: 50%; background: var(--ouro); }
+  .st.ok i { background: var(--verde); } .st.erro i { background: var(--vermelho); }
+  video { width: 100%; margin-top: 16px; border-radius: 12px; background: #000; }
+  select { height: 38px; border-radius: 10px; background: #2e323a; color: var(--texto); border: 1px solid var(--borda); padding: 0 10px; font: inherit; }
+  small { color: var(--suave); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bloodpedia Remoto</h1>
+  <p>Escolha a janela do <b>Bloodstone</b> para transmitir ao celular. Deixe esta aba aberta enquanto joga.</p>
+  <p style="font-size:22px;color:var(--texto);margin-top:12px">PIN para o celular: <b id="pinVer" style="color:var(--ouro);letter-spacing:3px"></b></p>
+  <div class="linha">
+    <button id="escolher">Escolher janela do jogo</button>
+    <select id="qualidade" title="Qualidade do vídeo">
+      <option value="720">720p · mais leve</option>
+      <option value="1080" selected>1080p · padrão</option>
+      <option value="nativa">Tamanho da janela</option>
+    </select>
+  </div>
+  <div class="st" id="st"><i></i><span>Aguardando a janela do jogo</span></div>
+  <div><small id="stats"></small></div>
+  <video id="previa" muted autoplay playsinline></video>
+</main>
+<script>
+const PIN = new URLSearchParams(location.search).get("pin");
+const $ = (s) => document.querySelector(s);
+let fluxo = null, pc = null, timerStats = 0;
+$("#pinVer").textContent = PIN;
+
+function status(txt, tipo) { $("#st").className = "st " + (tipo || ""); $("#st span").textContent = txt; }
+const sinal = (msg) => fetch("/sinal?para=celular&pin=" + PIN, { method: "POST", body: JSON.stringify(msg) });
+
+$("#escolher").onclick = () => capturar(false);
+// aberto pelo programa (auto=1): o Edge já escolhe a janela do Bloodstone sozinho; tenta até o jogo estar aberto
+if (new URLSearchParams(location.search).get("auto") === "1") {
+  const tenta = async () => { if (!(await capturar(true))) setTimeout(tenta, 3000); };
+  tenta();
+}
+
+async function capturar(auto) {
+  const q = $("#qualidade").value;
+  const video = { frameRate: { ideal: 60, max: 60 }, cursor: "never" };
+  if (q !== "nativa") { video.height = { ideal: +q, max: +q }; }
+  try {
+    if (fluxo) fluxo.getTracks().forEach((t) => t.stop());
+    fluxo = await navigator.mediaDevices.getDisplayMedia({ video, audio: false, selfBrowserSurface: "exclude", preferCurrentTab: false });
+    const faixa = fluxo.getVideoTracks()[0];
+    faixa.contentHint = "motion";          // prioriza movimento fluido
+    faixa.onended = () => { status("A transmissão parou (o jogo fechou?). Tentando de novo…", "erro"); fluxo = null; if (auto) setTimeout(() => capturar(true), 3000); };
+    $("#previa").srcObject = fluxo;
+    status("Transmitindo: " + (faixa.label || "janela") + ". Abra o endereço no celular.", "ok");
+    if (pc) conectar();                    // celular já estava esperando: recomeça com a janela nova
+    return true;
+  } catch (e) { status(auto ? "Esperando a janela do Bloodstone abrir… (" + e.message + ")" : "Não deu para capturar: " + e.message, auto ? "" : "erro"); return false; }
+}
+
+// prefere H.264 (decodificação por hardware em quase todo celular)
+function preferirH264(transceiver) {
+  try {
+    const cods = RTCRtpSender.getCapabilities("video").codecs;
+    const ord = [...cods.filter((c) => /h264/i.test(c.mimeType)), ...cods.filter((c) => !/h264/i.test(c.mimeType))];
+    transceiver.setCodecPreferences(ord);
+  } catch {}
+}
+
+async function conectar() {
+  if (!fluxo) { status("O celular conectou: escolha a janela do jogo para começar.", ""); return; }
+  if (pc) pc.close();
+  pc = new RTCPeerConnection({ iceServers: [] });
+  pc.onicecandidate = (e) => { if (e.candidate) sinal({ tipo: "ice", c: e.candidate }); };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === "connected") status("Celular conectado", "ok");
+    else if (s === "failed" || s === "disconnected") status("Conexão com o celular caiu (" + s + ")", "erro");
+  };
+  // canal de comandos: toques e teclas do celular chegam pelo mesmo caminho do vídeo (bem mais rápido que um
+  // pedido HTTP por toque pela internet) e daqui vão para o programa no próprio PC, na ordem em que chegaram
+  const canal = pc.createDataChannel("entrada", { ordered: true });
+  let filaEnt = [], enviandoEnt = false;
+  const despachaEnt = async () => {
+    if (!filaEnt.length) { enviandoEnt = false; return; }
+    enviandoEnt = true; const lote = filaEnt; filaEnt = [];
+    try { await fetch("/entrada?pin=" + PIN, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(lote) }); } catch {}
+    despachaEnt();
+  };
+  canal.onmessage = (e) => { try { const l = JSON.parse(e.data); if (Array.isArray(l)) { filaEnt.push(...l.slice(0, 50)); if (!enviandoEnt) despachaEnt(); } } catch {} };
+  const faixa = fluxo.getVideoTracks()[0];
+  const tr = pc.addTransceiver(faixa, { direction: "sendonly", streams: [fluxo] });
+  preferirH264(tr);
+  const params = tr.sender.getParameters();
+  params.degradationPreference = "maintain-framerate";
+  params.encodings = [{ maxBitrate: 12_000_000, maxFramerate: 60 }];
+  try { await tr.sender.setParameters(params); } catch {}
+  const oferta = await pc.createOffer();
+  await pc.setLocalDescription(oferta);
+  sinal({ tipo: "oferta", sdp: pc.localDescription });
+  clearInterval(timerStats); let antes = null;
+  timerStats = setInterval(async () => {
+    if (!pc) return;
+    const r = await pc.getStats(); r.forEach((x) => {
+      if (x.type === "outbound-rtp" && x.kind === "video") {
+        if (antes) { const kbps = ((x.bytesSent - antes.bytesSent) * 8) / (x.timestamp - antes.timestamp); $("#stats").textContent = `${Math.round(x.framesPerSecond || 0)} fps · ${(kbps / 1000).toFixed(1)} Mbps · ${x.frameWidth || "?"}×${x.frameHeight || "?"} · ${x.encoderImplementation || ""}`; }
+        antes = x;
+      }
+    });
+  }, 1000);
+}
+
+const ev = new EventSource("/eventos?papel=host&pin=" + PIN);
+ev.onmessage = async (e) => {
+  const m = JSON.parse(e.data);
+  if (m.tipo === "oi") conectar();
+  else if (m.tipo === "resposta" && pc) await pc.setRemoteDescription(m.sdp);
+  else if (m.tipo === "ice" && pc) { try { await pc.addIceCandidate(m.c); } catch {} }
+};
+ev.onerror = () => status("Sem contato com o programa do PC. Ele está aberto?", "erro");
+</script>
+</body>
+</html>

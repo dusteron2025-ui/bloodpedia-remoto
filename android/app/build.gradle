@@ -1,0 +1,50 @@
+plugins {
+    id "com.android.application"
+}
+
+// Versão: vem da tag do GitHub (v1.2.3 -> 1.2.3) no build automático; localmente usa 0.0.0-dev.
+def nomeVersao = System.getenv("VERSAO") ?: "0.0.0-dev"
+def partes = nomeVersao.tokenize("-")[0].tokenize(".").collect { it.isInteger() ? it.toInteger() : 0 }
+while (partes.size() < 3) partes << 0
+def codigoVersao = Math.max(1, partes[0] * 10000 + partes[1] * 100 + partes[2])
+
+android {
+    namespace "br.com.bloodpedia.remoto"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "br.com.bloodpedia.remoto"
+        minSdk 26
+        targetSdk 36
+        versionCode codigoVersao
+        versionName nomeVersao
+        buildConfigField "String", "REPO", "\"dusteron2025-ui/bloodpedia-remoto\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    // Assinatura: a chave fica só no PC do dono e nos segredos do GitHub (nunca no repositório).
+    signingConfigs {
+        release {
+            def arq = System.getenv("CHAVE_ARQUIVO")
+            if (arq) {
+                storeFile file(arq)
+                storePassword System.getenv("CHAVE_SENHA")
+                keyAlias System.getenv("CHAVE_APELIDO") ?: "remoto"
+                keyPassword System.getenv("CHAVE_SENHA")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("CHAVE_ARQUIVO")) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

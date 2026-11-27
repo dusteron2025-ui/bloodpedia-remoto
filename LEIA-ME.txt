@@ -1,0 +1,50 @@
+BLOODPEDIA REMOTO (protótipo)
+=============================
+
+Jogar Bloodstone pelo celular Android, com o jogo rodando no PC.
+
+COMO USAR
+1. No PC: abra o Bloodstone e depois o BloodpediaRemoto.exe (pede administrador, como o jogo).
+   A janela preta mostra o PIN e o endereço para o celular.
+2. Abre sozinha uma página no navegador do PC: clique em "Escolher janela do jogo" e escolha a janela do
+   Bloodstone. Deixe essa aba aberta.
+3. No celular (mesma rede Wi-Fi do PC): abra no Chrome o endereço mostrado (ex.: http://192.168.0.6:8787),
+   digite o PIN, vire o celular e toque em ⛶ para tela cheia.
+
+PRIMEIRA VEZ: LIBERAR NO FIREWALL DO WINDOWS
+O celular precisa conseguir falar com o PC na porta 8787. Num PowerShell como administrador:
+  netsh advfirewall firewall add rule name="Bloodpedia Remoto" dir=in action=allow protocol=TCP localport=8787 profile=private
+(A rede Wi-Fi/cabo de casa precisa estar como "Rede privada" nas configurações do Windows.)
+
+CONTROLES
+- Analógico (esquerda): anda (setas ou W A S D, nos ajustes).
+- Tela do jogo: toque = clique · segurar = clique direito (usar/olhar) · segurar e arrastar = mover item.
+- Magias: 3 páginas em roda em volta do Atacar, ou 3 fileiras de 6 (⚙ › Magias).
+- Poções ao lado do analógico. Ferramentas (🛠): escolha a ferramenta e toque no chão onde usar.
+- ✎ manda mensagem no chat · Esc · ⚙ ajustes · ⛶ tela cheia.
+- ⚙ › Editar botões: toque em qualquer botão para mudar nome, tecla (a mesma da barra de atalhos do jogo),
+  tecla junto (Ctrl/Shift/Alt) e cor. Fica salvo no celular. "Esvaziar" deixa o lugar livre.
+
+IMPORTAR A BARRA DO JOGO
+- ⚙ › Importar barra do jogo: o programa do PC lê (só leitura) as barras de atalhos do Bloodstone e mostra
+  uma lista. Escolha a do personagem que está jogando.
+- Magias e itens viram botões com o ícone do jogo e a tecla no canto (C+2 = Ctrl+2).
+- Poções vão para os botões ao lado do analógico (até 3), com a quantidade que você carrega no canto.
+- Ferramentas (picareta, pá…) que estiverem na barra vão para o 🛠.
+- Recarga: o programa do PC lê da memória do jogo o tempo real de recarga de cada magia (o mesmo da barra
+  do jogo, inclusive de magia usada pelo teclado do PC) e o celular atualiza a cada meio segundo.
+  Se a leitura falhar, conta a partir do toque com o tempo do arquivo de magias.
+- ⚙ › Configurar hotkeys: mostra todos os lugares (roda ou fileiras, barra de buffs, poções, ferramentas).
+  Toque num lugar e escolha na lista o que vai nele (o que já está em outro lugar muda de lugar).
+  Toque em "concluir" (ou ⚙) para sair. Importar de novo o mesmo personagem só atualiza teclas e ícones,
+  mantendo os lugares que você escolheu.
+- Barra de buffs (em cima, à esquerda): ao usar, conta o tempo e pisca em dourado (com vibração) quando
+  for hora de usar de novo. O tempo é a recarga da magia, ou o que você digitar ao escolher o buff.
+- Atalhos sem tecla no jogo ficam de fora (o celular só aperta teclas).
+- Se o jogo atualizar: node ferramentas\ler-magias.js "<pasta do jogo>", icones-magias.js e pacote-itens.js,
+  depois compilar.cmd. Os endereços de memória ficam em src\Barra.cs.
+
+SEGURANÇA
+- Tudo exige o PIN, que muda a cada vez que o programa abre.
+- A página de transmissão só abre no próprio PC.
+- Os toques e teclas só vão para a janela do Bloodstone, e só um conjunto fixo de teclas é aceito.
