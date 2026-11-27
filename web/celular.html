@@ -10,7 +10,7 @@
   :root { --fundo: #000; --botao: rgba(23, 25, 30, .72); --borda: rgba(255, 255, 255, .16); --texto: #f2f3f5; --suave: #aab0ba; --ouro: #f2b544; --verde: #35d07f; --vermelho: #ff5a64; --azul: #5b9bff; --roxo: #b57cff; --esc: 1; --op: .85; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 14px/1.3 system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
-  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  video { position: fixed; left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; background: #000; }
   #toque { position: fixed; inset: 0; }
   #ui { position: fixed; inset: 0; pointer-events: none; opacity: var(--op); }
   #ui > * { pointer-events: auto; }
@@ -134,6 +134,9 @@
   <div class="lin" id="qtdLin" style="margin-top:0"></div>
   <label style="margin-top:12px">Tamanho dos botões <input type="range" id="rTam" min="0.75" max="1.35" step="0.05"></label>
   <label>Transparência dos controles <input type="range" id="rOp" min="0.35" max="1" step="0.05"></label>
+  <label>Zoom da tela do jogo <span id="zoomVal"></span><input type="range" id="rZoom" min="1" max="3" step="0.05"></label>
+  <div class="lin" style="margin-top:-4px"><button id="bZoomInteira">Tela inteira</button><button id="bZoomCentro">Centralizar</button></div>
+  <p style="margin-top:6px">Na tela do jogo, use <b>dois dedos</b> para aproximar, afastar e arrastar.</p>
   <div class="lin">
     <button class="pri" id="bImportar">Importar barra do jogo</button>
     <button class="pri" id="bConfig">Configurar hotkeys</button>
@@ -228,30 +231,67 @@ const tecla = (b, acao = "tocar") => enviar({ t: "tecla", tecla: b.tecla, mod: b
 // no app Android a vibração vai pelo próprio app (o navegador interno não vibra)
 const vibra = (ms = 12) => { try { if (window.App) App.vibrar(JSON.stringify(ms)); else navigator.vibrate && navigator.vibrate(ms); } catch {} };
 
-// coordenada do toque (na tela) → posição 0..1 dentro do vídeo (que fica centralizado, sem distorcer)
+// ---------------- zoom da tela do jogo ----------------
+// cfg.zoom: 1 = jogo inteiro na tela; até 3×. cfg.fx/fy: ponto do jogo (0..1) que fica no meio da tela.
+// Com zoom, o vídeo passa da tela e dá para arrastar com dois dedos; nunca sobra borda preta do lado ampliado.
+let quadro = { x0: 0, y0: 0, w: 0, h: 0 };
+function posicionarVideo() {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9, W = innerWidth, H = innerHeight;
+  const z = Math.min(3, Math.max(1, cfg.zoom || 1)), s = Math.min(W / vw, H / vh) * z, w = vw * s, h = vh * s;
+  let x0 = W / 2 - (cfg.fx ?? 0.5) * w, y0 = H / 2 - (cfg.fy ?? 0.5) * h;
+  if (w > W) x0 = Math.min(0, Math.max(W - w, x0)); else x0 = (W - w) / 2;
+  if (h > H) y0 = Math.min(0, Math.max(H - h, y0)); else y0 = (H - h) / 2;
+  cfg.fx = (W / 2 - x0) / w; cfg.fy = (H / 2 - y0) / h; // guarda já corrigido pelos limites
+  quadro = { x0, y0, w, h };
+  Object.assign(video.style, { left: x0 + "px", top: y0 + "px", width: w + "px", height: h + "px" });
+}
+video.addEventListener("loadedmetadata", posicionarVideo);
+video.addEventListener("resize", posicionarVideo);
+addEventListener("resize", posicionarVideo);
+
+// coordenada do toque (na tela) → posição 0..1 dentro do vídeo (considerando o zoom)
 function noJogo(cx, cy) {
-  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
-  const W = innerWidth, H = innerHeight, s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s, x0 = (W - w) / 2, y0 = (H - h) / 2;
-  const x = (cx - x0) / w, y = (cy - y0) / h;
+  if (!video.videoWidth || !quadro.w) return null;
+  const x = (cx - quadro.x0) / quadro.w, y = (cy - quadro.y0) / quadro.h;
   return x < 0 || y < 0 || x > 1 || y > 1 ? null : { x, y };
 }
 function marca(x, y) { const p = $("#ponto"); p.style.left = x + "px"; p.style.top = y + "px"; p.style.transition = "none"; p.style.opacity = 1; requestAnimationFrame(() => { p.style.transition = ""; p.style.opacity = 0; }); }
 
 // ---------------- gestos na tela do jogo ----------------
 // toque = clique · segurar = clique direito (usar/olhar) · segurar e arrastar = mover item
-let mira = false, gesto = null;
-const toque = $("#toque");
+// dois dedos = aproximar/afastar (pinça) e arrastar a tela, sem clicar no jogo
+let mira = false, gesto = null, pinca = null;
+const toque = $("#toque"), dedos = new Map();
+const meio = () => { const [a, b] = [...dedos.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
 toque.addEventListener("pointerdown", (e) => {
-  if (gesto) return;
-  toque.setPointerCapture(e.pointerId);
+  try { toque.setPointerCapture(e.pointerId); } catch {}
+  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (dedos.size === 2) {
+    if (gesto) { clearTimeout(gesto.timer); gesto = null; } // o primeiro dedo não vira clique
+    const m = meio(); pinca = { m, z0: cfg.zoom || 1, fx0: cfg.fx ?? 0.5, fy0: cfg.fy ?? 0.5, w0: quadro.w, h0: quadro.h };
+    return;
+  }
+  if (gesto || pinca) return;
   gesto = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), movel: false, longo: false };
   gesto.timer = setTimeout(() => { if (gesto && !gesto.movel) { gesto.longo = true; vibra(18); } }, 420);
 });
 toque.addEventListener("pointermove", (e) => {
+  if (dedos.has(e.pointerId)) dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinca && dedos.size >= 2) {
+    const m = meio();
+    cfg.zoom = Math.min(3, Math.max(1, (pinca.z0 * m.d) / pinca.m.d));
+    // o ponto do jogo que estava sob os dedos continua sob os dedos
+    const k = cfg.zoom / pinca.z0, w = pinca.w0 * k, h = pinca.h0 * k;
+    const px = (pinca.m.x - innerWidth / 2) / pinca.w0 + pinca.fx0, py = (pinca.m.y - innerHeight / 2) / pinca.h0 + pinca.fy0;
+    cfg.fx = px - (m.x - innerWidth / 2) / w; cfg.fy = py - (m.y - innerHeight / 2) / h;
+    posicionarVideo(); return;
+  }
   if (!gesto || e.pointerId !== gesto.id) return;
   if (Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y) > 14) gesto.movel = true;
 });
 const fimGesto = (e) => {
+  dedos.delete(e.pointerId);
+  if (pinca) { if (dedos.size < 2) { if (!dedos.size) pinca = null; salvar(); const r = $("#rZoom"); if (r) r.value = cfg.zoom; } return; }
   if (!gesto || e.pointerId !== gesto.id) return;
   clearTimeout(gesto.timer);
   const a = noJogo(gesto.x, gesto.y), b = noJogo(e.clientX, e.clientY);
@@ -568,7 +608,7 @@ $("#cfgFim").addEventListener("pointerdown", (e) => { e.stopPropagation(); confi
 function segs() {
   document.querySelectorAll("#segModo button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.modo));
   document.querySelectorAll("#segAndar button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.andar));
-  $("#rTam").value = cfg.esc; $("#rOp").value = cfg.op;
+  $("#rTam").value = cfg.esc; $("#rOp").value = cfg.op; mostraZoom();
   // quantas magias em cada fileira/página (3 a 9)
   const pag = cfg.modo === "paginas";
   $("#qtdTitulo").textContent = pag ? "Magias em cada página da roda" : "Magias em cada fileira";
@@ -586,6 +626,10 @@ document.querySelectorAll("#segModo button").forEach((b) => (b.onclick = () => {
 document.querySelectorAll("#segAndar button").forEach((b) => (b.onclick = () => { cfg.andar = b.dataset.v; salvar(); segs(); }));
 $("#rTam").oninput = (e) => { cfg.esc = +e.target.value; salvar(); desenhar(); };
 $("#rOp").oninput = (e) => { cfg.op = +e.target.value; salvar(); desenhar(); };
+const mostraZoom = () => { $("#rZoom").value = cfg.zoom || 1; $("#zoomVal").textContent = "(" + Math.round((cfg.zoom || 1) * 100) + "%)"; };
+$("#rZoom").oninput = (e) => { cfg.zoom = +e.target.value; posicionarVideo(); mostraZoom(); salvar(); };
+$("#bZoomInteira").onclick = () => { cfg.zoom = 1; cfg.fx = cfg.fy = 0.5; posicionarVideo(); mostraZoom(); salvar(); };
+$("#bZoomCentro").onclick = () => { cfg.fx = cfg.fy = 0.5; posicionarVideo(); salvar(); };
 $("#bEditar").onclick = () => { editando = true; $("#telaAjustes").classList.remove("on"); desenhar(); };
 $("#bPadrao").onclick = () => { if (confirm("Voltar todos os botões ao padrão?")) { cfg = PADRAO(); salvar(); segs(); desenhar(); } };
 $("#bSair").onclick = () => { localStorage.removeItem("bpr-pin"); location.reload(); };
