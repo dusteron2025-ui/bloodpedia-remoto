@@ -72,6 +72,7 @@ namespace BloodpediaRemoto
             Console.WriteLine("\nUma janela do Edge abre e transmite a janela do Bloodstone (abra o jogo antes).");
             Console.WriteLine("Para encerrar, feche esta janela.\n");
 #if !TESTE
+            LerCaptura();
             AbrirTransmissao("http://localhost:" + PORTA + "/host?pin=" + PIN + "&auto=1");
 #endif
 
@@ -92,8 +93,28 @@ namespace BloodpediaRemoto
         // Abre um Edge só para a transmissão (perfil próprio), já com duas opções:
         //  - escolhe sozinho a janela cujo título tem "BloodStone" (não precisa clicar na lista de janelas);
         //  - mostra os endereços reais da rede no WebRTC (sem isso o vídeo não acha o caminho pela rede do Tailscale).
+        // Captura: "janela" = só a janela do jogo (funciona mesmo coberta); "tela" = a tela inteira, que mostra também
+        // as janelas separadas do jogo (bolsa, mapa, inventário, captcha), mas o jogo precisa estar visível no PC.
+        public static string Captura = "janela";
+        static string urlTransmissao;
+        static string ArqCaptura { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BloodpediaRemoto", "captura.txt"); } }
+        static void LerCaptura() { try { var s = File.ReadAllText(ArqCaptura).Trim(); if (s == "tela" || s == "janela") Captura = s; } catch { } }
+        static void TrocarCaptura(string modo)
+        {
+            Captura = modo;
+            try { File.WriteAllText(ArqCaptura, modo); } catch { }
+            // fecha o Edge da transmissão e abre de novo, já escolhendo a fonte certa
+            // (a janela da transmissão tem o título da página host; fechar o processo dela fecha esse Edge inteiro)
+            foreach (var p in Process.GetProcessesByName("msedge"))
+                try { if (p.MainWindowTitle.IndexOf("Bloodpedia Remoto", StringComparison.OrdinalIgnoreCase) >= 0) p.Kill(); } catch { }
+            Thread.Sleep(1500);
+            AbrirTransmissao(urlTransmissao);
+            Log("captura: " + modo);
+        }
+
         static void AbrirTransmissao(string url)
         {
+            urlTransmissao = url;
             var progs = new[] {
                 Environment.ExpandEnvironmentVariables(@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
                 Environment.ExpandEnvironmentVariables(@"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
@@ -102,11 +123,27 @@ namespace BloodpediaRemoto
             if (exe == null) { try { Process.Start(url); } catch { } Console.WriteLine("Edge não encontrado: escolha a janela do jogo na página que abriu."); return; }
             var perfil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BloodpediaRemoto", "navegador");
             Directory.CreateDirectory(perfil);
-            var args = "--user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check" +
-                       " --auto-select-desktop-capture-source=BloodStone --disable-features=WebRtcHideLocalIpsWithMdns" +
-                       " --window-size=620,560 --app=\"" + url + "\"";
+            // em inglês o nome da tela inteira é sempre "Entire screen" (assim a escolha automática funciona);
+            // e a transmissão não pode desacelerar quando a janela do Edge fica escondida ou minimizada
+            var fonte = Captura == "tela" ? "\"Entire screen\"" : "BloodStone";
+            var args = "--user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check --lang=en-US" +
+                       " --auto-select-desktop-capture-source=" + fonte + " --disable-features=WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion" +
+                       " --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling" +
+                       " --window-size=620,560 --app=\"" + url + (Captura == "tela" ? "&tela=1" : "") + "\"";
             try { Process.Start(exe, args); } catch (Exception e) { Console.WriteLine("Não deu para abrir o Edge: " + e.Message); }
+            // na captura da tela inteira, a janelinha da transmissão apareceria no vídeo e cobriria o jogo: minimiza
+            if (Captura == "tela")
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    for (int i = 0; i < 20; i++)
+                    {
+                        Thread.Sleep(1000);
+                        foreach (var p in Process.GetProcessesByName("msedge"))
+                            try { if (p.MainWindowTitle.IndexOf("Bloodpedia Remoto", StringComparison.OrdinalIgnoreCase) >= 0 && i >= 4) { ShowWindow(p.MainWindowHandle, 6); return; } } catch { }
+                    }
+                });
         }
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
         static IEnumerable<string> IpsLocais()
         {
@@ -228,6 +265,14 @@ namespace BloodpediaRemoto
                     File.AppendAllText(arq, DateTime.Now.ToString("HH:mm:ss.fff") + "  " + corpo.Replace("\r", " ").Replace("\n", " ") + "\r\n", new UTF8Encoding(false));
                 }
                 res.StatusCode = 204; res.Close(); return;
+            }
+            if (caminho == "/captura")
+            {
+                // GET: modo atual · POST ?modo=tela|janela: troca e reabre a transmissão
+                var modo = req.QueryString["modo"];
+                if (req.HttpMethod == "POST" && (modo == "tela" || modo == "janela") && modo != Captura)
+                    ThreadPool.QueueUserWorkItem(_ => TrocarCaptura(modo));
+                EnviarJson(res, new Dictionary<string, object> { { "ok", true }, { "modo", req.HttpMethod == "POST" && (modo == "tela" || modo == "janela") ? modo : Captura } }); return;
             }
             if (caminho == "/magias")
             {
@@ -386,17 +431,35 @@ namespace BloodpediaRemoto
         static void Focar(IntPtr h)
         {
             if (IsIconic(h)) ShowWindow(h, 9);
-            if (GetForegroundWindow() != h)
+            // não puxa a janela principal por cima de uma janela separada do jogo (bolsa, mapa, captcha)
+            if (!DoJogo(h))
             {
                 // o Windows só deixa trazer para frente depois de uma tecla: um Alt solto destrava isso
                 Teclas(new[] { K(0x12, 0), K(0x12, K_CIMA) });
                 SetForegroundWindow(h);
             }
         }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONINFO i);
+        [StructLayout(LayoutKind.Sequential)] struct MONINFO { public int tam; public RECT tela, util; public uint flags; }
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         static RECT Area(IntPtr h)
         {
+            if (Programa.Captura == "tela")
+            {
+                // o vídeo é a tela inteira (o monitor onde o jogo está): o toque vale para qualquer janela ali, até o captcha
+                var mi = new MONINFO { tam = Marshal.SizeOf(typeof(MONINFO)) };
+                if (GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return mi.tela;
+            }
             RECT r; if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) GetWindowRect(h, out r); // 9 = borda real (sem sombra)
             return r;
+        }
+        // a janela em primeiro plano já é do jogo (a principal ou uma janela separada dele, como bolsa ou captcha)?
+        static bool DoJogo(IntPtr h)
+        {
+            var f = GetForegroundWindow(); if (f == h) return true;
+            uint a, b; GetWindowThreadProcessId(f, out a); GetWindowThreadProcessId(h, out b);
+            return a != 0 && a == b;
         }
         // de (0..1, 0..1) na janela para a coordenada absoluta do SendInput (0..65535 na área de trabalho virtual)
         static void Ponto(IntPtr h, double fx, double fy, out int ax, out int ay)

@@ -61,6 +61,7 @@ if (new URLSearchParams(location.search).get("auto") === "1") {
 async function capturar(auto) {
   const q = $("#qualidade").value;
   const video = { frameRate: { ideal: 60, max: 60 }, cursor: "never" };
+  if (new URLSearchParams(location.search).get("tela") === "1") video.displaySurface = "monitor"; // tela inteira: mostra as janelas separadas do jogo
   if (q !== "nativa") { video.height = { ideal: +q, max: +q }; }
   try {
     if (fluxo) fluxo.getTracks().forEach((t) => t.stop());

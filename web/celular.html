@@ -93,6 +93,18 @@
   #aviso.azul { background: var(--blue); color: #04122a; }
   #aviso button { height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: rgba(0, 0, 0, .82); color: #fff; font-weight: 700; }
   .editando .bt[data-ed] { outline: 2px dashed var(--acc); outline-offset: 2px; }
+  /* organizar: arrastar para mover, − e + para o tamanho de um botão só */
+  .organizando [data-lay] { outline: 2px dashed rgba(90, 162, 255, .8); outline-offset: 3px; cursor: grab; }
+  .organizando [data-lay].sel { outline: 2px solid var(--acc); outline-offset: 3px; z-index: 2; }
+  .organizando #toque { background: rgba(0, 0, 0, .45); }
+  .organizando #buffs:empty, .organizando #paginas:empty { outline: none; }
+  #org { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 48px); left: 50%; translate: -50% 0; display: none; align-items: center; gap: 6px; padding: 6px; border-radius: 22px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 8px 28px rgba(0, 0, 0, .5); white-space: nowrap; z-index: 3; }
+  .organizando #org { display: flex; }
+  #org b { padding: 0 8px 0 10px; font-size: 13px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  #org button { height: 34px; min-width: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 800; }
+  #org button.pri { background: var(--acc); color: var(--acc-ink); border-color: transparent; }
+  #org button:disabled { opacity: .4; }
+  .organizando #topo, .organizando #aviso { visibility: hidden; }
   .editando #toque { background: rgba(0, 0, 0, .35); }
   @media (prefers-reduced-motion: reduce) { .bt.lembrar, .bt.falhou, .bt.pronta { animation: none; } }
 
@@ -196,10 +208,12 @@
   <div id="pocoes"></div>
   <div class="bt med" id="bFerr" data-ferr></div>
   <div id="leque"></div>
+  <div id="fixas"></div>
   <div class="bt" id="ataque" data-ed="ataque"></div>
   <div id="magias"></div>
   <div class="pag" id="paginas"></div>
-  <div id="aviso"><span id="avisoTxt"></span><button id="avisoBt"></button></div>
+  <div id="aviso"><span id="avisoTxt"></span><span id="avisoBts" style="display:flex;gap:6px"></span></div>
+  <div id="org"><b id="orgNome">Toque num botão</b><button id="orgMenos" aria-label="Menor">−</button><button id="orgMais" aria-label="Maior">+</button><button id="orgPadrao">Padrão</button><button class="pri" id="orgFim">Concluir</button></div>
 </div>
 
 <div id="veu"></div>
@@ -234,6 +248,9 @@ const PADRAO = () => ({
   ataque: { rotulo: "Atacar", tecla: "Space", mod: "" },
   pocoes: [{ rotulo: "Vida", tecla: "F1", mod: "", cor: "vermelho" }, { rotulo: "Mana", tecla: "F2", mod: "", cor: "azul" }, vazio()],
   ferr: [{ rotulo: "Picareta", tecla: "F9", mod: "" }, { rotulo: "Pá", tecla: "F10", mod: "" }, { rotulo: "Corda", tecla: "F11", mod: "" }, { rotulo: "Vara", tecla: "F12", mod: "" }, vazio(), vazio(), vazio(), vazio()],
+  fixas: [{ rotulo: "Picareta", tecla: "F9", mod: "" }, vazio()],   // atalhos fixos na tela (ferramenta usada sempre, como a picareta)
+  loot: { rotulo: "Loot", tecla: "Tab", mod: "" },                  // coletar loot (Tab no jogo)
+  lay: {},                                                          // posição e tamanho de cada botão (modo organizar)
   qtd: [6, 6, 6],                                          // magias em cada página da roda / fileira (3 a 9)
   buffs: Array.from({ length: 6 }, vazio),                 // repetir = de quanto em quanto avisar para usar de novo (ms)
   lista: [], conjunto: null,                               // atalhos da barra do jogo escolhida
@@ -250,6 +267,10 @@ if (!Array.isArray(cfg.lista)) cfg.lista = [];
 if (!QUAL[cfg.qual]) cfg.qual = "equilibrada";
 while (cfg.ferr.length < 8) cfg.ferr.push(vazio());
 while (cfg.pocoes.length < 3) cfg.pocoes.push(vazio());
+if (!Array.isArray(cfg.fixas)) cfg.fixas = PADRAO().fixas;
+while (cfg.fixas.length < 2) cfg.fixas.push(vazio());
+if (!cfg.loot) cfg.loot = PADRAO().loot;
+if (!cfg.lay || typeof cfg.lay !== "object") cfg.lay = {};
 const salvar = () => { try { localStorage.setItem("bpr-cfg", JSON.stringify(cfg)); } catch {} };
 let PIN = "";
 try { PIN = localStorage.getItem("bpr-pin") || ""; } catch {}
@@ -264,6 +285,7 @@ const teclaTxt = (b) => (b.mod ? b.mod[0].toUpperCase() + "+" : "") + b.tecla;
 const ICON = {
   espada: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3H21v6.5L10 20.5 3.5 14z"/><path d="m5 19 2-2M8 13l3 3"/></svg>',
   ferr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:46%;height:46%"><path d="M14.7 6.3a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3z"/><path d="M5 5l4 4"/></svg>',
+  loot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:48%;height:48%"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
   busca: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
 };
 
@@ -311,13 +333,14 @@ function noJogo(cx, cy) {
 }
 
 // ================= avisos no topo (mira, clique direito, edição) =================
-let mira = false, direito = false, editando = false;
+let mira = false, direito = false, editando = false, organizando = false;
 function avisar() {
-  const a = $("#aviso"), t = $("#avisoTxt"), b = $("#avisoBt");
+  const a = $("#aviso"), t = $("#avisoTxt"), B = $("#avisoBts");
+  const botoes = (l) => { B.innerHTML = ""; l.forEach(([n, fn]) => { const b = document.createElement("button"); b.textContent = n; b.onclick = fn; B.appendChild(b); }); };
   a.classList.remove("azul");
-  if (editando) { t.textContent = "Toque num botão para escolher o que ele faz"; b.textContent = "Concluir"; b.onclick = () => setEditando(false); }
-  else if (mira) { t.textContent = "Toque no chão para usar a ferramenta"; b.textContent = "Cancelar"; b.onclick = () => { mira = false; avisar(); }; }
-  else if (direito) { a.classList.add("azul"); t.textContent = "Clique direito ligado: toque no jogo"; b.textContent = "Desligar"; b.onclick = () => setDireito(false); }
+  if (editando) { t.textContent = "Toque num botão para escolher o que ele faz"; botoes([["Mover botões", () => { setEditando(false); setOrganizando(true); }], ["Concluir", () => setEditando(false)]]); }
+  else if (mira) { t.textContent = "Toque no chão para usar a ferramenta"; botoes([["Cancelar", () => { mira = false; avisar(); }]]); }
+  else if (direito) { a.classList.add("azul"); t.textContent = "Clique direito ligado: toque no jogo"; botoes([["Desligar", () => setDireito(false)]]); }
   a.classList.toggle("on", editando || mira || direito);
 }
 function setDireito(v) { direito = v; $("#bDir").classList.toggle("on", v); $("#bDir").setAttribute("aria-pressed", v); avisar(); }
@@ -330,6 +353,7 @@ let gesto = null, pinca = null;
 const toque = $("#toque"), dedos = new Map();
 const meio = () => { const [a, b] = [...dedos.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
 toque.addEventListener("pointerdown", (e) => {
+  if (organizando) { selecionar(null); return; }
   if (editando) { setEditando(false); return; }
   try { toque.setPointerCapture(e.pointerId); } catch {}
   dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -427,6 +451,8 @@ function alvo(ed) {
   if (ed === "ataque") return cfg.ataque;
   if (ed.startsWith("pocao")) return cfg.pocoes[+ed.slice(5)];
   if (ed.startsWith("ferr")) return cfg.ferr[+ed.slice(4)];
+  if (ed.startsWith("fixa")) return cfg.fixas[+ed.slice(4)];
+  if (ed === "loot") return cfg.loot;
   if (ed.startsWith("magia")) return cfg.magias[+ed.slice(5)];
   if (ed.startsWith("buff")) return cfg.buffs[+ed.slice(4)];
 }
@@ -450,7 +476,8 @@ function botao(b, cls, ed) {
       vibra(ocupado ? [8, 40, 8] : 10);
       if (!ocupado && (b.recarga || totalDe(b.magia, b))) pedidos[b.magia] = Date.now();
     } else vibra(10);
-    if (ed.startsWith("ferr")) { mira = true; $("#leque").classList.remove("on"); avisar(); }
+    // ferramenta (do leque ou fixa): depois da tecla, o próximo toque no jogo é onde usar
+    if (ed.startsWith("ferr") || (ed.startsWith("fixa") && (b.tipo === "ferramenta" || !b.magia && !b.item || /picareta|pá|corda|vara|machado|foice|tesoura/i.test(b.nome || b.rotulo)))) { mira = true; $("#leque").classList.remove("on"); avisar(); }
   });
   const solta = () => el.classList.remove("ap");
   el.addEventListener("pointerup", solta); el.addEventListener("pointercancel", solta); el.addEventListener("pointerleave", solta);
@@ -475,8 +502,13 @@ function desenhar() {
   const bf = $("#bFerr"); bf.style.left = `calc(${x0 + k * 62 * S}px + env(safe-area-inset-left))`; bf.style.bottom = "26px";
   const f0 = cfg.ferr.find((f) => f.tecla && f.icone);
   bf.innerHTML = f0 ? `<span class="ferr-ic" style="background-image:url('${f0.icone}?pin=${PIN}')"></span>` : ICON.ferr;
-  const le = $("#leque"); le.innerHTML = ""; le.style.left = bf.style.left; le.style.bottom = `${26 + 62 * S}px`;
+  const le = $("#leque"); le.innerHTML = ""; le.style.left = bf.style.left; le.style.bottom = `${26 + 2 * 62 * S + 8}px`;
   cfg.ferr.forEach((f, i) => { if (mostrar(f)) le.appendChild(botao(f, "med", "ferr" + i)); });
+  // segunda fileira, acima das poções: ferramentas fixas (picareta…) e o botão de loot
+  const fx = $("#fixas"); fx.innerHTML = ""; let kf = 0;
+  const poeFixo = (el) => { el.style.left = `calc(${x0 + kf * 62 * S}px + env(safe-area-inset-left))`; el.style.bottom = `${26 + 62 * S + 8}px`; fx.appendChild(el); kf++; };
+  cfg.fixas.forEach((f, i) => { if (mostrar(f)) poeFixo(botao(f, "med", "fixa" + i)); });
+  if (mostrar(cfg.loot)) { const el = botao(cfg.loot, "med redondo", "loot"); if (!cfg.loot.icone && cfg.loot.tecla) el.innerHTML = ICON.loot + `<small>${esc(cfg.loot.rotulo || "Loot")}</small>`; poeFixo(el); }
   // magias
   const mg = $("#magias"), pg = $("#paginas"); mg.innerHTML = ""; pg.innerHTML = "";
   const cx = innerWidth - base - A / 2, cy = innerHeight - base - A / 2;
@@ -508,11 +540,61 @@ function desenhar() {
   const bb = $("#buffs"); bb.innerHTML = "";
   cfg.buffs.forEach((b, i) => { if (mostrar(b)) bb.appendChild(botao(b, "", "buff" + i)); });
   ui.classList.toggle("editando", editando);
+  // cada controle pode ser movido e redimensionado sozinho (o leque e a barra de buffs se movem inteiros)
+  joy.dataset.lay = "joy"; bf.dataset.lay = "bFerr"; pg.dataset.lay = "paginas"; bb.dataset.lay = "buffs";
+  document.querySelectorAll("#ui .bt[data-ed]").forEach((el) => { if (!el.closest("#leque") && !el.closest("#buffs")) el.dataset.lay = el.dataset.ed; });
+  aplicarLay();
   elsMagia = [...document.querySelectorAll(".bt[data-magia]")];
   elsBuff = [...document.querySelectorAll("#buffs .bt")].filter((el) => el.querySelector(".tm"));
   pintaQtd();
 }
 $("#bFerr").addEventListener("pointerdown", (e) => { e.stopPropagation(); vibra(8); $("#leque").classList.toggle("on"); });
+
+// ================= organizar a tela (mover e mudar o tamanho de cada botão) =================
+// cfg.lay[chave] = { x, y, s }: deslocamento em px a partir do lugar padrão e escala daquele controle
+function aplicarLay() {
+  document.querySelectorAll("#ui [data-lay]").forEach((el) => {
+    const v = cfg.lay[el.dataset.lay];
+    el.style.translate = v && (v.x || v.y) ? `${v.x}px ${v.y}px` : "";
+    el.style.scale = v && v.s && v.s !== 1 ? v.s : "";
+    el.style.transformOrigin = "center";
+  });
+}
+const nomeLay = (k) => ({ joy: "Controle de andar", bFerr: "Ferramentas", paginas: "Páginas da roda", buffs: "Barra de buffs" }[k] || (alvo(k) && (alvo(k).nome || alvo(k).rotulo)) || nomeLugar(k));
+let selLay = null, arrasto = null;
+function selecionar(k) {
+  selLay = k;
+  document.querySelectorAll("#ui [data-lay]").forEach((el) => el.classList.toggle("sel", el.dataset.lay === k));
+  $("#orgNome").textContent = k ? nomeLay(k) + (cfg.lay[k] && cfg.lay[k].s && cfg.lay[k].s !== 1 ? ` · ${Math.round(cfg.lay[k].s * 100)}%` : "") : "Arraste um botão";
+  ["#orgMenos", "#orgMais", "#orgPadrao"].forEach((s) => ($(s).disabled = !k));
+}
+function setOrganizando(v) {
+  organizando = v; ui.classList.toggle("organizando", v);
+  $("#leque").classList.remove("on"); mira = false; avisar();
+  if (v) { desenhar(); selecionar(null); toast("Arraste para mover · − e + mudam o tamanho"); } else { selLay = null; desenhar(); salvar(); }
+}
+// pega o toque antes dos botões: no modo organizar, nenhum botão funciona, só se move
+ui.addEventListener("pointerdown", (e) => {
+  if (!organizando) return;
+  const el = e.target.closest("[data-lay]"); if (!el || e.target.closest("#org")) return;
+  e.stopPropagation(); e.preventDefault();
+  const k = el.dataset.lay, v = cfg.lay[k] || { x: 0, y: 0, s: 1 };
+  selecionar(k); vibra(8);
+  arrasto = { id: e.pointerId, el, k, sx: e.clientX, sy: e.clientY, x0: v.x || 0, y0: v.y || 0 };
+}, true);
+addEventListener("pointermove", (e) => {
+  if (!arrasto || e.pointerId !== arrasto.id) return;
+  const v = (cfg.lay[arrasto.k] = cfg.lay[arrasto.k] || { x: 0, y: 0, s: 1 });
+  v.x = Math.round(arrasto.x0 + e.clientX - arrasto.sx); v.y = Math.round(arrasto.y0 + e.clientY - arrasto.sy);
+  arrasto.el.style.translate = `${v.x}px ${v.y}px`;
+});
+const fimArrasto = (e) => { if (arrasto && e.pointerId === arrasto.id) { arrasto = null; salvar(); } };
+addEventListener("pointerup", fimArrasto); addEventListener("pointercancel", fimArrasto);
+const mudaTam = (d) => { if (!selLay) return; const v = (cfg.lay[selLay] = cfg.lay[selLay] || { x: 0, y: 0, s: 1 }); v.s = Math.round(Math.min(2, Math.max(0.6, (v.s || 1) + d)) * 10) / 10; aplicarLay(); selecionar(selLay); salvar(); vibra(6); };
+$("#orgMenos").onclick = () => mudaTam(-0.1);
+$("#orgMais").onclick = () => mudaTam(0.1);
+$("#orgPadrao").onclick = () => { if (!selLay) return; delete cfg.lay[selLay]; aplicarLay(); selecionar(selLay); salvar(); };
+$("#orgFim").onclick = () => setOrganizando(false);
 
 // ================= recarga real das magias =================
 // O PC lê da memória do jogo o fim da recarga de cada magia (o mesmo tempo da barra do jogo).
@@ -566,7 +648,7 @@ setInterval(() => {
 let qtds = {};
 function pintaQtd() { document.querySelectorAll(".bt[data-item] .qt").forEach((q) => { const v = qtds[q.parentNode.dataset.item]; q.textContent = v == null || v < 0 ? "" : v; q.classList.toggle("zero", v === 0); }); }
 setInterval(async () => {
-  const ids = [...new Set([...cfg.pocoes, ...cfg.ferr, ...cfg.magias, ...cfg.buffs].filter((b) => b.item).map((b) => b.item))];
+  const ids = [...new Set([...cfg.pocoes, ...cfg.ferr, ...cfg.magias, ...cfg.buffs, ...cfg.fixas, cfg.loot].filter((b) => b.item).map((b) => b.item))];
   if (!ids.length || document.hidden || !PIN) return;
   try { const r = await (await fetch("/qtd?itens=" + ids.join(","), { headers: { "X-Pin": PIN } })).json(); if (r.ok) { qtds = r.qtd; pintaQtd(); } } catch {}
 }, 2000);
@@ -580,7 +662,7 @@ function paraBotao(a) {
 // mesma barra: atualiza teclas/ícones e mantém os lugares; barra nova: preenche tudo na ordem
 function importar(c) {
   const usaveis = c.atalhos.filter((a) => a.tecla).sort((a, b) => a.slot - b.slot), novos = usaveis.map(paraBotao);
-  const lugares = [...cfg.magias, ...cfg.buffs, ...cfg.pocoes, ...cfg.ferr];
+  const lugares = [...cfg.magias, ...cfg.buffs, ...cfg.pocoes, ...cfg.ferr, ...cfg.fixas, cfg.loot, cfg.ataque];
   if (cfg.conjunto === c.id && lugares.some((b) => b.magia || b.item)) {
     let at = 0;
     for (const b of lugares) {
@@ -596,6 +678,8 @@ function importar(c) {
   const resto = usaveis.filter((a) => !pocoes.includes(a) && !ferr.includes(a));
   if (pocoes.length) { cfg.pocoes = pocoes.map(paraBotao); while (cfg.pocoes.length < 3) cfg.pocoes.push(vazio()); }
   if (ferr.length) { cfg.ferr = ferr.map(paraBotao); while (cfg.ferr.length < 8) cfg.ferr.push(vazio()); }
+  // atalho fixo 1: a picareta da barra (ou a primeira ferramenta), se ainda estiver com o padrão
+  if (ferr.length && (!cfg.fixas[0].tecla || (!cfg.fixas[0].item && cfg.fixas[0].rotulo === "Picareta"))) cfg.fixas[0] = paraBotao(ferr.find((a) => /picareta/i.test(a.nome)) || ferr[0]);
   cfg.magias = Array.from({ length: 27 }, vazio);
   let k = 0;
   for (let f = 0; f < 3; f++) for (let c2 = 0; c2 < cfg.qtd[f] && k < resto.length; c2++) cfg.magias[f * 9 + c2] = paraBotao(resto[k++]);
@@ -646,9 +730,9 @@ async function abrirBarras(primeira) {
 
 // ---------- escolher o que um botão faz ----------
 const tipoDe = (o) => (o.magia ? "magia" : o.tipo === "pocao" ? "pocao" : o.tipo === "ferramenta" ? "ferramenta" : "item");
-const nomeLugar = (ed) => ed.startsWith("buff") ? "Buff " + (+ed.slice(4) + 1) : ed.startsWith("pocao") ? "Poção " + (+ed.slice(5) + 1) : ed.startsWith("ferr") ? "Ferramenta " + (+ed.slice(4) + 1) : ed === "ataque" ? "Botão de ataque" : (cfg.modo === "paginas" ? "Roda · página " : "Fileira ") + (Math.floor(+ed.slice(5) / 9) + 1);
+const nomeLugar = (ed) => ed.startsWith("buff") ? "Buff " + (+ed.slice(4) + 1) : ed.startsWith("pocao") ? "Poção " + (+ed.slice(5) + 1) : ed.startsWith("ferr") ? "Ferramenta " + (+ed.slice(4) + 1) : ed.startsWith("fixa") ? "Atalho fixo " + (+ed.slice(4) + 1) : ed === "loot" ? "Botão de loot" : ed === "ataque" ? "Botão de ataque" : (cfg.modo === "paginas" ? "Roda · página " : "Fileira ") + (Math.floor(+ed.slice(5) / 9) + 1);
 function ondeEsta(o) {
-  const l = [["magia", cfg.magias], ["buff", cfg.buffs], ["pocao", cfg.pocoes], ["ferr", cfg.ferr]];
+  const l = [["magia", cfg.magias], ["buff", cfg.buffs], ["pocao", cfg.pocoes], ["ferr", cfg.ferr], ["fixa", cfg.fixas]];
   for (const [p, v] of l) for (let i = 0; i < v.length; i++) if ((o.magia && v[i].magia === o.magia) || (o.item && v[i].item === o.item)) return p + i;
   return null;
 }
@@ -667,7 +751,7 @@ function classeDoPersonagem() {
 function limpar(b) { for (const k of Object.keys(b)) delete b[k]; Object.assign(b, vazio()); }
 function abrirEscolha(ed) {
   const b = alvo(ed); if (!b) return;
-  if (ed.startsWith("pocao")) escFiltro = "pocao"; else if (ed.startsWith("ferr")) escFiltro = "ferramenta"; else if (ed === "ataque") escFiltro = "tudo"; else escFiltro = "magia";
+  if (ed.startsWith("pocao")) escFiltro = "pocao"; else if (ed.startsWith("ferr") || ed.startsWith("fixa")) escFiltro = "ferramenta"; else if (ed === "ataque" || ed === "loot") escFiltro = "tudo"; else escFiltro = "magia";
   escBusca = "";
   const buff = ed.startsWith("buff");
   const sub = b.tecla ? `Agora: ${b.nome || b.rotulo} (${teclaTxt(b)})` : "Vazio";
@@ -777,6 +861,8 @@ function abrirAjustes() {
     <div class="sec">Vídeo</div>
     <div class="seg alto" id="aQual"></div>
     <p class="dica" style="margin-top:8px">Celular simples: use <b>Rápida</b>. Menos pixels = menos atraso e sem travar ao andar.</p>
+    <label class="rot">O que transmitir</label><div class="seg alto" id="aCaptura"></div>
+    <p class="dica" style="margin-top:8px"><b>Tela inteira</b> mostra também as janelas separadas do jogo (bolsa, mapa, inventário, captcha). O jogo precisa ficar visível no PC, sem outra janela por cima.</p>
     <label class="rot">Zoom da tela do jogo <span class="valor" id="aZoomV"></span></label><input type="range" id="aZoom" min="1" max="3" step="0.05">
     <div class="lin" style="margin-top:6px"><button class="bs" id="aZoom1">Tela inteira</button><button class="bs" id="aZoomC">Centralizar</button></div>
     <div class="sec">Barra do jogo</div>
@@ -785,6 +871,8 @@ function abrirAjustes() {
     <div class="seg" id="aModo"></div>
     <div style="height:8px"></div><div id="aQtd"></div>
     <div class="sec">Controles</div>
+    <div class="lin"><button class="bp" id="aOrganizar">Mover e redimensionar botões</button></div>
+    <div class="lin" style="margin-top:8px"><button class="bs" id="aLayPadrao">Botões nos lugares originais</button></div>
     <label class="rot">Controle para andar</label><div class="seg alto" id="aControle"></div>
     <label class="rot">Teclas que ele aperta no jogo</label><div class="seg" id="aAndar"></div>
     <label class="rot">Tamanho dos botões <span class="valor" id="aTamV"></span></label><input type="range" id="aTam" min="0.75" max="1.35" step="0.05">
@@ -795,6 +883,15 @@ function abrirAjustes() {
     <p class="dica" style="margin-top:14px">Dica: toque no lápis no topo para escolher o que cada botão faz. Na tela do jogo, segure para clique direito ou toque com dois dedos.</p>`);
   const seg = (id, ops, atual, fn) => { const S = corpo.querySelector(id); S.innerHTML = ""; ops.forEach(([v, n]) => S.appendChild(bt(n, v === atual ? "on" : "", () => { fn(v); S.querySelectorAll("button").forEach((x, i) => x.classList.toggle("on", ops[i][0] === v)); }))); };
   seg("#aQual", Object.entries(QUAL).map(([k, q]) => [k, `${q.nome}<small>${q.desc}</small>`]), cfg.qual, (v) => { cfg.qual = v; salvar(); mandarQualidade(); toast("Vídeo: " + QUAL[v].nome); });
+  // captura: pergunta ao PC o modo atual; trocar reabre a transmissão no PC e o vídeo volta sozinho em alguns segundos
+  const pintaCap = (m) => seg("#aCaptura", [["janela", "Só o jogo<small>funciona com o jogo coberto</small>"], ["tela", "Tela inteira<small>bolsa, mapa, captcha</small>"]], m, async (v) => {
+    try { const r = await (await fetch("/captura?modo=" + v, { method: "POST", headers: { "X-Pin": PIN } })).json(); if (r.ok) toast(v === "tela" ? "Transmitindo a tela inteira · o vídeo volta em alguns segundos" : "Transmitindo só o jogo · o vídeo volta em alguns segundos"); }
+    catch { toast("Não deu para trocar: o PC não respondeu"); }
+  });
+  pintaCap("janela");
+  fetch("/captura", { headers: { "X-Pin": PIN } }).then((r) => r.json()).then((r) => r.ok && pintaCap(r.modo)).catch(() => {});
+  corpo.querySelector("#aOrganizar").onclick = () => { fechar(); setOrganizando(true); };
+  corpo.querySelector("#aLayPadrao").onclick = () => { cfg.lay = {}; salvar(); desenhar(); toast("Botões nos lugares originais"); };
   seg("#aModo", [["paginas", "Roda (3 páginas)"], ["fileiras", "3 fileiras"]], cfg.modo, (v) => { cfg.modo = v; salvar(); desenhar(); pintaQtd2(); });
   seg("#aControle", [["analogico", "Analógico<small>arrastar o polegar</small>"], ["setas", "Setas na tela<small>direcional com 4 setas</small>"]], cfg.controle, (v) => { cfg.controle = v; salvar(); desenhar(); toast(v === "setas" ? "Andar com as setas na tela" : "Andar com o analógico"); });
   seg("#aAndar", [["setas", "Setas ↑↓←→"], ["wasd", "W A S D"]], cfg.andar, (v) => { cfg.andar = v; salvar(); });
