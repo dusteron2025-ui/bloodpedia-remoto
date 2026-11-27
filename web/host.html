@@ -44,7 +44,11 @@ const $ = (s) => document.querySelector(s);
 let fluxo = null, pc = null, timerStats = 0;
 $("#pinVer").textContent = PIN;
 
-function status(txt, tipo) { $("#st").className = "st " + (tipo || ""); $("#st span").textContent = txt; }
+function status(txt, tipo) { if ($("#st span").textContent !== txt) diag("status: " + txt); $("#st").className = "st " + (tipo || ""); $("#st span").textContent = txt; }
+// diagnóstico: cada passo da transmissão vai para diag.txt (junto com o do celular)
+function diag(msg) { try { fetch("/diag", { method: "POST", headers: { "X-Pin": PIN, "Content-Type": "text/plain" }, body: "[host] " + msg }).catch(() => {}); } catch {} }
+addEventListener("error", (e) => diag("erro JS: " + e.message));
+addEventListener("unhandledrejection", (e) => diag("promessa recusada: " + String(e.reason).slice(0, 200)));
 const sinal = (msg) => fetch("/sinal?para=celular&pin=" + PIN, { method: "POST", body: JSON.stringify(msg) });
 
 $("#escolher").onclick = () => capturar(false);
@@ -80,13 +84,26 @@ function preferirH264(transceiver) {
   } catch {}
 }
 
+// qualidade pedida pelo celular (Rápida / Equilibrada / Nítida): reduz a imagem no codificador, sem recapturar a janela.
+// Celular simples sofre para decodificar 1080p a 60 quadros; menos pixels = menos atraso e nada de travar ao andar.
+let remetente = null, qual = { altura: 720, fps: 45, kbps: 6000, pref: "balanced" };
+async function aplicarQualidade() {
+  if (!remetente || !fluxo) return;
+  const f = fluxo.getVideoTracks()[0], alt = (f.getSettings().height || 1080);
+  const p = remetente.getParameters();
+  p.degradationPreference = qual.pref;
+  if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+  Object.assign(p.encodings[0], { maxBitrate: qual.kbps * 1000, maxFramerate: qual.fps, scaleResolutionDownBy: Math.max(1, alt / qual.altura) });
+  try { await remetente.setParameters(p); diag(`qualidade: ${qual.altura}p · ${qual.fps} fps · ${qual.kbps} kbps (janela ${alt}p)`); } catch (e) { diag("qualidade recusada: " + e.message); }
+}
+
 async function conectar() {
   if (!fluxo) { status("O celular conectou: escolha a janela do jogo para começar.", ""); return; }
   if (pc) pc.close();
   pc = new RTCPeerConnection({ iceServers: [] });
   pc.onicecandidate = (e) => { if (e.candidate) sinal({ tipo: "ice", c: e.candidate }); };
   pc.onconnectionstatechange = () => {
-    const s = pc.connectionState;
+    const s = pc.connectionState; diag("vídeo: " + s);
     if (s === "connected") status("Celular conectado", "ok");
     else if (s === "failed" || s === "disconnected") status("Conexão com o celular caiu (" + s + ")", "erro");
   };
@@ -104,10 +121,8 @@ async function conectar() {
   const faixa = fluxo.getVideoTracks()[0];
   const tr = pc.addTransceiver(faixa, { direction: "sendonly", streams: [fluxo] });
   preferirH264(tr);
-  const params = tr.sender.getParameters();
-  params.degradationPreference = "maintain-framerate";
-  params.encodings = [{ maxBitrate: 12_000_000, maxFramerate: 60 }];
-  try { await tr.sender.setParameters(params); } catch {}
+  remetente = tr.sender;
+  await aplicarQualidade();
   const oferta = await pc.createOffer();
   await pc.setLocalDescription(oferta);
   sinal({ tipo: "oferta", sdp: pc.localDescription });
@@ -126,10 +141,13 @@ async function conectar() {
 const ev = new EventSource("/eventos?papel=host&pin=" + PIN);
 ev.onmessage = async (e) => {
   const m = JSON.parse(e.data);
-  if (m.tipo === "oi") conectar();
+  if (m.tipo !== "ice") diag("sinal recebido: " + m.tipo + (m.tipo === "oi" ? (fluxo ? " · transmitindo" : " · sem janela capturada") : ""));
+  if (m.tipo === "qualidade") { qual = { altura: +m.altura || 720, fps: +m.fps || 45, kbps: +m.kbps || 6000, pref: m.pref || "balanced" }; aplicarQualidade(); return; }
+  if (m.tipo === "oi") { if (m.q) qual = { altura: +m.q.altura || 720, fps: +m.q.fps || 45, kbps: +m.q.kbps || 6000, pref: m.q.pref || "balanced" }; conectar(); }
   else if (m.tipo === "resposta" && pc) await pc.setRemoteDescription(m.sdp);
   else if (m.tipo === "ice" && pc) { try { await pc.addIceCandidate(m.c); } catch {} }
 };
+ev.onopen = () => diag("sinal aberto");
 ev.onerror = () => status("Sem contato com o programa do PC. Ele está aberto?", "erro");
 </script>
 </body>

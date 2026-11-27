@@ -185,7 +185,12 @@ namespace BloodpediaRemoto
                             try { w.Write("data: " + m.Replace("\n", "") + "\n\n"); }
                             catch { lock (filas) { var f = filas[papel]; if (!f.IsAddingCompleted) f.Add(m); } throw; } // não perde a mensagem
                         }
-                        else if (minha.IsCompleted) break; // outra conexão assumiu
+                        else if (minha.IsCompleted)
+                        {
+                            // outra conexão assumiu: avisa esta para ela não ficar reconectando e tomando de volta
+                            try { w.Write("data: {\"tipo\":\"substituido\"}\n\n"); } catch { }
+                            break;
+                        }
                         else w.Write(": ping\n\n");
                     }
                     Log(papel + " substituído por uma conexão nova");
@@ -210,6 +215,19 @@ namespace BloodpediaRemoto
                 // recarga real (a mesma da barra do jogo): { id da magia: [ms restantes, ms total] }
                 string erro; var rc = Barra.Recargas(out erro);
                 EnviarJson(res, new Dictionary<string, object> { { "ok", erro == null }, { "rec", rc } }); return;
+            }
+            if (caminho == "/diag" && req.HttpMethod == "POST")
+            {
+                // diagnóstico da conexão: o celular conta cada passo (sinal aberto, oferta, vídeo, erros) e fica em diag.txt
+                string corpo; using (var s = new StreamReader(req.InputStream, Encoding.UTF8)) corpo = s.ReadToEnd();
+                if (corpo.Length > 4000) corpo = corpo.Substring(0, 4000);
+                var arq = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BloodpediaRemoto", "diag.txt");
+                lock (filas)
+                {
+                    try { if (File.Exists(arq) && new FileInfo(arq).Length > 300000) File.Delete(arq); } catch { }
+                    File.AppendAllText(arq, DateTime.Now.ToString("HH:mm:ss.fff") + "  " + corpo.Replace("\r", " ").Replace("\n", " ") + "\r\n", new UTF8Encoding(false));
+                }
+                res.StatusCode = 204; res.Close(); return;
             }
             if (caminho == "/magias")
             {
