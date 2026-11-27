@@ -1,5 +1,5 @@
-﻿# Gera o APK assinado e publica na Release quando uma tag vX.Y.Z Ã© enviada.
-# O app instalado procura a Release mais nova e se atualiza pelo botÃ£o "Atualizar app".
+# Gera o APK assinado e publica na Release quando uma tag vX.Y.Z é enviada.
+# O app instalado procura a Release mais nova e se atualiza pelo botão "Atualizar app".
 name: APK
 
 on:
@@ -43,5 +43,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTAS="android/notas/${GITHUB_REF_NAME}.md"
-          if [ -f "$NOTAS" ]; then ARG=(--notes-file "$NOTAS"); else ARG=(--notes "VersÃ£o ${GITHUB_REF_NAME#v} do app Android."); fi
+          if [ -f "$NOTAS" ]; then ARG=(--notes-file "$NOTAS"); else ARG=(--notes "Versão ${GITHUB_REF_NAME#v} do app Android."); fi
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/BloodpediaRemoto-${GITHUB_REF_NAME}.apk" --title "App ${GITHUB_REF_NAME}" "${ARG[@]}"
