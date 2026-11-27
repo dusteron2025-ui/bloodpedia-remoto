@@ -219,7 +219,7 @@ namespace BloodpediaRemoto
                 foreach (var id in ids)
                 {
                     Dictionary<string, object> d; if (!magias.TryGetValue(id.ToString(), out d)) continue;
-                    l.Add(new Dictionary<string, object> { { "magia", (int)id }, { "nome", d["nome"] }, { "icone", "/ic/m" + d["icone"] },
+                    l.Add(new Dictionary<string, object> { { "magia", (int)id }, { "nome", d["nome"] }, { "icone", "/ic/m" + d["icone"] }, { "classes", d.ContainsKey("classes") ? d["classes"] : new object[0] },
                         { "recargas", ((System.Collections.ArrayList)d["niveis"]).Cast<Dictionary<string, object>>().Select(x => x["recargaMs"]).ToList() } });
                 }
                 EnviarJson(res, new Dictionary<string, object> { { "ok", erro == null }, { "magias", l } }); return;

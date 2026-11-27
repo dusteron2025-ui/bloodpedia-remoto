@@ -675,9 +675,13 @@ async function outrasMagias(ed, b, L) {
     // a lista mudou enquanto esperava (outro lugar, outra aba, tela fechada)
     if (!conhecidas || escolhendo !== ed || L.dataset.v !== String(escVersao) || !$("#telaEscolher").classList.contains("on")) return;
   }
-  const fora = conhecidas.filter((m) => !cfg.lista.some((o) => o.magia === m.magia));
+  // o jogo tem as magias de todas as classes; a classe do personagem é a das magias que estão na barra dele
+  const conta = {};
+  for (const o of cfg.lista) { const m = conhecidas.find((x) => x.magia === o.magia); if (m) for (const c of m.classes || []) conta[c] = (conta[c] || 0) + 1; }
+  const classe = Object.entries(conta).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const fora = conhecidas.filter((m) => !cfg.lista.some((o) => o.magia === m.magia) && (!classe || (m.classes || []).includes(classe)));
   if (!fora.length) return;
-  L.insertAdjacentHTML("beforeend", `<div class="escsec">Fora da barra do jogo (escolha e diga a tecla)</div>`);
+  L.insertAdjacentHTML("beforeend", `<div class="escsec">${classe ? "Outras magias de " + esc(classe) : "Outras magias"} · fora da barra do jogo</div>`);
   fora.forEach((m) => {
     const bt = document.createElement("button"); bt.className = "opc";
     const rec = m.recargas && m.recargas[0] ? "recarga " + m.recargas[0] / 1000 + " s · " : "";
