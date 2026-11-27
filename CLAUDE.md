@@ -1,0 +1,62 @@
+# Bloodpedia Remoto
+
+Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o PC transmite a tela do jogo por WebRTC e o celular mostra controles estilo MMO mobile por cima do vídeo. Protótipo para uso próprio, pensando em distribuir no futuro. Respostas e textos para o usuário em português do Brasil.
+
+## Como as peças se ligam
+
+- **`BloodpediaRemoto.exe`** (C#, `src/Remoto.cs` + `src/Barra.cs`, roda **como administrador** porque o jogo roda como admin). Servidor HTTP na porta **8787**:
+  - entrega a página do celular (`web/celular.html`) e a página de transmissão (`web/host.html`, só para o próprio PC);
+  - sinalização WebRTC: `/sinal` (POST) e `/eventos` (SSE). Só a conexão **mais nova** de cada lado recebe; a antiga recebe `{"tipo":"substituido"}` e para;
+  - `/entrada`: aplica toques e teclas no jogo com `SendInput` (scan code; tecla segurada 45 ms);
+  - `/barra`, `/recargas`, `/qtd`, `/magias`, `/ic/m<n>`, `/ic/i<id>`: leitura **somente leitura** da memória do jogo (barra de atalhos, recarga real das magias, quantidade de itens);
+  - `/captura` (GET / POST `?modo=janela|tela`), `/parear`, `/diag`.
+- **Transmissão**: o programa abre um Edge com perfil próprio (`%LOCALAPPDATA%\BloodpediaRemoto\navegador`) em `--app=/host`, que captura com `getDisplayMedia`:
+  - modo **janela**: escolha automática da janela "BloodStone";
+  - modo **tela**: Edge em `--lang=en-US`, escolhe "Entire screen". Assim aparecem as janelas separadas do jogo (bolsa, mapa, captcha). Os cliques passam a ser mapeados no monitor.
+- **Qualidade**: o celular escolhe Rápida 540p60, Equilibrada 720p45 ou Nítida 1080p30. O host aplica no codificador (`scaleResolutionDownBy`, `maxBitrate`), sem recapturar.
+- **Celular**: `web/celular.html` (embutida no exe).
+  - Configuração salva em `localStorage` `bpr-cfg`.
+  - O PIN muda a cada abertura do programa; o pareamento troca o PIN por uma chave fixa, guardada em `%LOCALAPPDATA%\BloodpediaRemoto\aparelhos.txt`.
+- **App Android** (`android/`, Java, sem AndroidX): é só uma moldura WebView em tela cheia que abre `http://<IP do PC>:8787/?app=1`, com ponte JS `App` (vibrar, versão, atualizar, trocar PC).
+  - **Mudanças só na página não precisam de APK novo**; basta trocar o exe do PC.
+  - O APK sai por GitHub Actions ao enviar uma tag `vX.Y.Z` (`.github/workflows/apk.yml`), assinado com os secrets `CHAVE_B64`/`CHAVE_SENHA`.
+  - A chave fica em `%USERPROFILE%\.bloodpedia\` e **nunca** vai para o repositório.
+
+## Rotina de trabalho
+
+- **Compilar**: `compilar.cmd`, ou o `csc` do .NET Framework 4 com os recursos de `web/`.
+  - Versão de teste: `-define:TESTE` gera o `teste-remoto.exe`, com porta 8788, PIN 123456, só localhost e sem admin. Serve para testar a página no navegador do PC.
+- **Trocar a versão em uso**: compilar como `BloodpediaRemoto-novo.exe` e rodar `trocar-versao.ps1` elevado. O usuário confirma o UAC. Pedidos de UAC às vezes chegam atrasados; o script é seguro para rodar sem versão nova.
+- **Dados do jogo** (`web/magias.json`, `itens.json`, `icones-magias.json`; ficam fora do git). Recriar com:
+  - `node ferramentas/ler-magias.js "<pasta do jogo>"`;
+  - `node ferramentas/icones-magias.js "<pasta do jogo>"`;
+  - `node ferramentas/pacote-itens.js "<hunt-analyzer\app>"`;
+  - `node ferramentas/classes-magias.js "<wiki>\data\raw\cargo\Magias.json"`.
+- **Diagnóstico** da conexão e da qualidade (o celular e o host escrevem): `%LOCALAPPDATA%\BloodpediaRemoto\diag.txt`.
+- **Firewall**: só a rede do Tailscale (100.64.0.0/10) é liberada. O celular usa o IP do PC no Tailscale. Liberar a rede local seria decisão do usuário.
+
+## Memória do jogo (cliente 1.49, RVA = relativo à base do client.exe, que muda com o ASLR)
+
+- **Conjunto de atalhos**: shared_ptr com o bloco de controle na vtable base+0x291A90; o objeto fica no bloco +0xC.
+- **Atalho**: base+0x291A7C; campos `[slot][magia][tecla Qt][0][item][(nível<<24)|mods][página]`.
+- **Objeto da magia**: vtable base+0x294E6C.
+  - +0x10 = id;
+  - +0x40 = fim da recarga (u64, ms desde 1970);
+  - +0x48 = recarga total em ms.
+  - O jogo tem esse objeto para as 145 magias de todas as classes. A classe de cada magia vem da Wiki.
+- **Quantidade de item**: tabela de tipos em base+0x3680C4; total em +0xA8.
+
+## Ideias guardadas para depois (pedidas pelo usuário)
+
+1. **Atualização avisada e repositório privado.**
+   - O app verifica sozinho ao abrir e mostra "Nova versão · Atualizar".
+   - Os APKs passam a sair por um repositório **público separado, só com os instaláveis**.
+   - Só **depois** que o usuário instalar essa versão, o repositório do código vira privado. Se fechar antes, o app atual perde as atualizações.
+2. **Stream melhor.** Testar primeiro Sunshine (PC) + Moonlight (Play Store) no celular do usuário (aparelho de entrada). Se melhorar muito, criar um app próprio a partir do moonlight-android com os controles por cima. Atenção: é GPL, e distribuir para outras pessoas obriga a entregar o código.
+
+## Cuidados
+
+- **Leitura do jogo**: só leitura (`ReadProcessMemory`); nunca escrever no jogo.
+- **Repositório**: sem dados pessoais (IP, e-mail, nome); não commitar chaves, exe nem dados extraídos.
+- **Ações como administrador**: sempre pelo UAC, confirmado pelo usuário.
+- **Commit e push**: neste repositório são permitidos. Autor local: `dusteron2025-ui`.

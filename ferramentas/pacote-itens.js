@@ -1,9 +1,9 @@
 // Monta web/itens.json com nome, tipo e ícone (base64) dos itens que costumam ir na barra de atalhos:
 // usáveis (poções, elixires: categoria U), ferramentas (6), anéis (R) e os supplies do analyzer.
 // Fonte: dados e ícones do Analyzer Bloodpedia (hunt-analyzer/app).
-// Uso: node pacote-itens.js
+// Uso: node pacote-itens.js "<pasta hunt-analyzer\app>"
 const fs = require("fs"), path = require("path");
-const APP = path.join(__dirname, "..", "..", "hunt-analyzer", "app");
+const APP = process.argv[2] || path.join(__dirname, "..", "..", "hunt-analyzer", "app");
 const supplies = new Set(JSON.parse(fs.readFileSync(path.join(APP, "dados", "supplies.json"))));
 const out = {};
 for (const l of fs.readFileSync(path.join(APP, "dados", "itens.tsv"), "utf8").split(/\r?\n/)) {
