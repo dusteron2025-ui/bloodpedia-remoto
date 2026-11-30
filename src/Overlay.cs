@@ -35,7 +35,8 @@ namespace BloodpediaRemoto
     class Config
     {
         public List<Preset> presets = new List<Preset>();
-        public List<EfeitoCfg> efeitos = new List<EfeitoCfg>(); // efeitos vistos no jogo e como mostrar (ferramenta de buffs)
+        public List<EfeitoCfg> efeitos = new List<EfeitoCfg>();
+        public string classeBuffs = "";          // classe aberta por último na ferramenta de buffs ("*" = todas) // efeitos vistos no jogo e como mostrar (ferramenta de buffs)
         public string presetAtual = "";          // último preset salvo ou carregado
         public List<Grupo> grupos = new List<Grupo>();
         public bool soComJogo = true;

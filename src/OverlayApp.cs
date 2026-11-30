@@ -159,7 +159,22 @@ namespace BloodpediaRemoto
 
 // ---------------- efeitos: o que foi aprendido e configurado na ferramenta de buffs ----------------
         JanelaBuffs ferramentaBuffs;
-        EfeitoCfg Cfg(int id) { return cfg.efeitos.FirstOrDefault(x => x.id == id); }
+/** classe que está jogando: a da barra do jogo escolhida (pelas magias dela) */
+        public string ClasseAtual()
+        {
+            var barras = Leitor.Barras(); if (barras.Count == 0) return classeVista;
+            var b = barras.FirstOrDefault(x => x.Key == cfg.conjunto); if (b.Value == null) b = barras[0];
+            var c = Dados.ClasseDaBarra(b.Value); if (!string.IsNullOrEmpty(c)) classeVista = c;
+            return classeVista;
+        }
+        string classeVista = "";
+        // o efeito na lista da classe atual; senão o sem classe; senão o de qualquer classe
+        EfeitoCfg Cfg(int id)
+        {
+            var cl = classeVista;
+            return cfg.efeitos.FirstOrDefault(x => x.id == id && x.classe == cl) ?? cfg.efeitos.FirstOrDefault(x => x.id == id && string.IsNullOrEmpty(x.classe))
+                ?? cfg.efeitos.FirstOrDefault(x => x.id == id);
+        }
         public bool MostrarEfeito(Grupo g, int id)
         {
             if (g.ocultos.Contains(id)) return false;
@@ -188,7 +203,13 @@ namespace BloodpediaRemoto
                 {
                     Leitor.Diag("efeito começou " + e.id + " (" + Efeitos.Duracao(total) + ")");
                     if (EfeitoComecou != null) EfeitoComecou(e.id, total);
-                    if (c == null && ferramentaBuffs == null) { cfg.efeitos.Add(Efeitos.Palpite(e.id, total)); mudou = true; }
+                    var cl = classeVista;
+                    if (ferramentaBuffs == null && !cfg.efeitos.Any(x => x.id == e.id && x.classe == cl))
+                    {
+                        var n = c != null ? c.Copia() : Efeitos.Palpite(e.id, total);
+                        n.classe = cl; n.conferido = c != null && c.conferido;
+                        cfg.efeitos.Add(n); mudou = true;
+                    }
                 }
                 if (c != null && total > c.duracao) { c.duracao = total; mudou = true; }
             }
@@ -217,6 +238,7 @@ namespace BloodpediaRemoto
 
         void Passo()
         {
+            ClasseAtual();
             Aprender();
             // as teclas dos atalhos acompanham a barra do jogo (se o jogador trocar uma tecla lá)
             var b = Leitor.barra;
