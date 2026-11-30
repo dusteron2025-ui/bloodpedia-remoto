@@ -33,13 +33,14 @@ namespace BloodpediaRemoto
     {
         public List<Grupo> grupos = new List<Grupo>();
         public bool soComJogo = true;
-        public string cliente = "";               // personagem escolhido ("" = automático: o cliente que estiver na frente)            // esconder quando o jogo não está em primeiro plano
+        public string cliente = "";
+        public int conjunto = -1;                // barra do jogo de onde escolher as magias (-1 = a primeira)               // personagem escolhido ("" = automático: o cliente que estiver na frente)            // esconder quando o jogo não está em primeiro plano
 
         static string Pasta { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BloodpediaOverlay" + Sufixo); } }
 #if TESTE
-        const string Sufixo = "-teste";
+        public const string Sufixo = "-teste";
 #else
-        const string Sufixo = "";
+        public const string Sufixo = "";
 #endif
         static string Arquivo { get { return Path.Combine(Pasta, "config.json"); } }
         public static Config Ler()
@@ -87,6 +88,24 @@ namespace BloodpediaRemoto
         {
             Carregar(); Dictionary<string, object> d;
             return magias.TryGetValue(id.ToString(), out d) ? d["nome"] as string : "Magia " + id;
+        }
+        /** classes que usam a magia (da Wiki); vazio = não se sabe */
+        public static List<string> Classes(int id)
+        {
+            Carregar(); Dictionary<string, object> d; object c;
+            if (!magias.TryGetValue(id.ToString(), out d) || !d.TryGetValue("classes", out c) || !(c is System.Collections.IEnumerable)) return new List<string>();
+            return ((System.Collections.IEnumerable)c).Cast<object>().Select(x => x.ToString()).ToList();
+        }
+        /** classe de uma barra: a que aparece em mais magias dela (ignora as magias de todas as classes) */
+        public static string ClasseDaBarra(IEnumerable<int> magias)
+        {
+            var conta = new Dictionary<string, int>();
+            foreach (var m in magias)
+            {
+                var cs = Classes(m); if (cs.Count == 0 || cs.Count >= 4) continue;
+                foreach (var c in cs) { int n; conta.TryGetValue(c, out n); conta[c] = n + 1; }
+            }
+            return conta.Count == 0 ? null : conta.OrderByDescending(k => k.Value).First().Key;
         }
         public static string NomeEfeito(int id)
         {
@@ -229,7 +248,10 @@ namespace BloodpediaRemoto
             var at = new List<object>();
             int[] ms = { 2, 3, 4, 5, 6, 7 }; string[] ts = { "F1", "F2", "F3", "F4", "1", "2" };
             for (int i = 0; i < ms.Length; i++) at.Add(new Dictionary<string, object> { { "slot", i }, { "tecla", ts[i] }, { "mod", i == 5 ? "shift" : "" }, { "magia", ms[i] }, { "nivel", 1 }, { "item", 0 }, { "qtd", -1 } });
-            barra = new List<object> { new Dictionary<string, object> { { "id", 0 }, { "atalhos", at } } };
+            var at2 = new List<object>();
+            int[] ms2 = { 40, 41, 42, 43 };
+            for (int i = 0; i < ms2.Length; i++) at2.Add(new Dictionary<string, object> { { "slot", i }, { "tecla", "F" + (i + 5) }, { "mod", "" }, { "magia", ms2[i] }, { "nivel", 1 }, { "item", 0 }, { "qtd", -1 } });
+            barra = new List<object> { new Dictionary<string, object> { { "id", 0 }, { "atalhos", at } }, new Dictionary<string, object> { { "id", 3 }, { "atalhos", at2 } } };
             erro = "Versão de teste (sem o jogo)";
             while (true)
             {
@@ -246,6 +268,19 @@ namespace BloodpediaRemoto
             }
         }
 #endif
+
+/** barras de atalhos do jogo: id -> magias (na ordem da barra) */
+        public static List<KeyValuePair<int, List<int>>> Barras()
+        {
+            var l = new List<KeyValuePair<int, List<int>>>(); var b = barra; if (b == null) return l;
+            foreach (Dictionary<string, object> c in b)
+            {
+                var ms = new List<int>();
+                foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)c["atalhos"]) { int m = Convert.ToInt32(a["magia"]); if (m > 0 && !ms.Contains(m)) ms.Add(m); }
+                if (ms.Count > 0) l.Add(new KeyValuePair<int, List<int>>(Convert.ToInt32(c["id"]), ms));
+            }
+            return l;
+        }
 
         /** magias da barra do jogo: (conjunto, slot, magia, tecla, mod) na ordem da barra */
         public static List<Dictionary<string, object>> MagiasDaBarra()

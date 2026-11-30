@@ -15,7 +15,7 @@ namespace BloodpediaRemoto
         [STAThread]
         static void Main()
         {
-            bool novo; using (var m = new Mutex(true, "BloodpediaOverlay", out novo))
+            bool novo; using (var m = new Mutex(true, "BloodpediaOverlay" + Config.Sufixo, out novo))
             {
                 if (!novo) { MessageBox.Show("O Bloodpedia Overlay já está aberto (ícone perto do relógio).", "Bloodpedia Overlay"); return; }
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -199,6 +199,7 @@ namespace BloodpediaRemoto
         readonly Aplicativo app;
         readonly Cartoes cartoes = new Cartoes();
         readonly Grade grade = new Grade();
+        readonly Chips chips = new Chips();
         readonly Secao secDireita = new Secao(), secAparencia = new Secao { Text = "Aparência" };
         readonly Rotulo dica = new Rotulo { Cor = Tema.Mudo, Quebra = true }, status = new Rotulo { Cor = Tema.Mudo, Fonte = Tema.Pequena };
         readonly Seg segOrient = new Seg { Opcoes = new[] { "Horizontal", "Vertical" } }, segFundo = new Seg { Opcoes = new[] { "Com fundo", "Sem fundo" } };
@@ -233,7 +234,8 @@ namespace BloodpediaRemoto
             // coluna da direita: magias do grupo e aparência
             secDireita.Bounds = new Rectangle(316, 88, 460, 18);
             dica.Bounds = new Rectangle(316, 108, 460, 40);
-            grade.Bounds = new Rectangle(316, 132, 466, 224);
+            chips.Bounds = new Rectangle(316, 130, 466, 32);
+            grade.Bounds = new Rectangle(316, 172, 466, 186);
             btMostrarBuffs.Bounds = new Rectangle(316, 160, 300, 42);
             secAparencia.Bounds = new Rectangle(316, 370, 460, 18);
             segOrient.Bounds = new Rectangle(316, 392, 224, 44); segFundo.Bounds = new Rectangle(552, 392, 224, 44);
@@ -241,7 +243,7 @@ namespace BloodpediaRemoto
             btOrganizar.Bounds = new Rectangle(316, 520, 224, 44); btExcluir.Bounds = new Rectangle(552, 520, 224, 44);
 
             Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secCliente, btCliente, status,
-                secDireita, dica, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, btOrganizar, btExcluir });
+                secDireita, dica, chips, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, btOrganizar, btExcluir });
 
             cartoes.Escolheu += (a, b) => { var it = cartoes.Itens[cartoes.Selecionado]; atual = (Grupo)it.dado; Preencher(); };
             btMag.Click += (a, b) => { atual = app.NovoGrupo("magias"); Atualizar(); };
@@ -252,6 +254,7 @@ namespace BloodpediaRemoto
                 app.Excluir(atual); atual = null; Atualizar();
             };
             grade.Alternou += (a, i) => Alternar(i);
+            chips.Escolheu += (a, b) => { app.cfg.conjunto = (int)chips.Itens[chips.Selecionado].dado; app.Salvar(); Preencher(); };
             segOrient.Mudou += (a, b) => Mudar(g => g.vertical = segOrient.Indice == 1);
             segFundo.Mudou += (a, b) => Mudar(g => g.fundo = segFundo.Indice == 0);
             segTecla.Mudou += (a, b) => Mudar(g => g.tecla = segTecla.Indice == 0);
@@ -341,7 +344,7 @@ namespace BloodpediaRemoto
         {
             var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
             foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, btExcluir }) c.Visible = tem;
-            segTecla.Visible = mag; grade.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
+            segTecla.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
             if (!tem)
             {
                 secDireita.Text = "Comece aqui"; dica.Height = 80;
@@ -359,15 +362,28 @@ namespace BloodpediaRemoto
             else
             {
                 secDireita.Text = "Magias da sua barra do jogo"; dica.Height = 20;
-                var barra = Leitor.MagiasDaBarra();
-                dica.Text = barra.Count == 0 ? "Esperando a barra do jogo (entre com o personagem)…" : "Toque para pôr ou tirar deste grupo.";
+                // só a barra escolhida (a da classe que está jogando), como no remoto
+                var barras = Leitor.Barras();
+                int conj = app.cfg.conjunto;
+                if (barras.Count > 0 && !barras.Any(x => x.Key == conj)) conj = barras[0].Key;
+                var lc = new List<Chips.Item>(); int sel = -1;
+                foreach (var kv in barras)
+                {
+                    var cl = Dados.ClasseDaBarra(kv.Value);
+                    if (kv.Key == conj) sel = lc.Count;
+                    lc.Add(new Chips.Item { texto = "Barra " + (kv.Key + 1), sub = cl != null ? " · " + cl : " · " + kv.Value.Count, dado = kv.Key });
+                }
+                chips.Definir(lc, sel);
+                var barra = Leitor.MagiasDaBarra().Where(a => Convert.ToInt32(a["conjunto"]) == conj).ToList();
+                dica.Text = barras.Count == 0 ? "Esperando a barra do jogo (entre com o personagem)…"
+                    : barras.Count > 1 ? "Escolha a barra da classe que está jogando e toque nas magias para pôr ou tirar." : "Toque para pôr ou tirar deste grupo.";
                 var l = new List<Grade.Item>(); var vistas = new HashSet<int>();
                 foreach (var a in barra)
                 {
                     int id = Convert.ToInt32(a["magia"]); if (!vistas.Add(id)) continue;
                     l.Add(new Grade.Item { nome = Dados.NomeMagia(id), icone = Dados.IconeMagia(id), tecla = Tecla(a["tecla"] as string, a["mod"] as string), on = g.itens.Any(x => x.magia == id), dado = a });
                 }
-                foreach (var it in g.itens)   // magias do grupo que saíram da barra do jogo
+                foreach (var it in g.itens)   // magias do grupo que não estão nesta barra (para poder tirar)
                     if (vistas.Add(it.magia))
                         l.Add(new Grade.Item { nome = Dados.NomeMagia(it.magia), icone = Dados.IconeMagia(it.magia), tecla = Tecla(it.tecla, it.mod), on = true,
                             dado = new Dictionary<string, object> { { "magia", it.magia }, { "tecla", it.tecla }, { "mod", it.mod } } });

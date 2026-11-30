@@ -339,6 +339,38 @@ namespace BloodpediaRemoto
         }
     }
 
+/** fileira de chips (como os .chip do remoto): um escolhido */
+    class Chips : Ctl
+    {
+        public class Item { public string texto, sub; public object dado; }
+        public List<Item> Itens = new List<Item>();
+        public int Selecionado = -1; public event EventHandler Escolheu;
+        List<Rectangle> caixas = new List<Rectangle>();
+        public Chips() { Cursor = Cursors.Hand; }
+        public void Definir(List<Item> l, int sel) { Itens = l; Selecionado = sel; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; Tema.Preparar(g); caixas.Clear(); int x = 0;
+            var pt = PointToClient(Cursor.Position);
+            for (int i = 0; i < Itens.Count; i++)
+            {
+                var it = Itens[i]; bool on = i == Selecionado;
+                int w1 = TextRenderer.MeasureText(it.texto, Tema.Negrito).Width, w2 = string.IsNullOrEmpty(it.sub) ? 0 : TextRenderer.MeasureText(it.sub, Tema.Pequena).Width;
+                var r = new Rectangle(x, 0, w1 + w2 + 22, Height); caixas.Add(r); x = r.Right + 6;
+                bool hov = sobre && r.Contains(pt);
+                Tema.Caixa(g, r, Height / 2f, on ? Tema.Acc : hov ? Tema.Painel3 : Tema.Painel2, on ? Color.Transparent : Tema.Linha);
+                Tema.Escrever(g, it.texto, Tema.Negrito, on ? Tema.AccTinta : Tema.Texto, new Rectangle(r.X + 11, 0, w1, Height), TextFormatFlags.Left);
+                if (w2 > 0) Tema.Escrever(g, it.sub, Tema.Pequena, on ? Color.FromArgb(170, Tema.AccTinta) : Tema.Mudo, new Rectangle(r.X + 11 + w1 - 2, 0, w2 + 4, Height), TextFormatFlags.Left);
+            }
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { Invalidate(); base.OnMouseMove(e); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            for (int i = 0; i < caixas.Count; i++) if (caixas[i].Contains(e.Location)) { Selecionado = i; Invalidate(); if (Escolheu != null) Escolheu(this, EventArgs.Empty); break; }
+            base.OnMouseClick(e);
+        }
+    }
+
     // ---------------- menus escuros (bandeja e botão direito) ----------------
     class CoresMenu : ProfessionalColorTable
     {
