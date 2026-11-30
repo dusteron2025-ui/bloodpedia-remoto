@@ -163,21 +163,36 @@ namespace BloodpediaRemoto
         public bool MostrarEfeito(Grupo g, int id)
         {
             if (g.ocultos.Contains(id)) return false;
-            var e = Cfg(id); return e != null ? e.mostrar : Dados.IconeEfeito(id) != null;
+            var e = Cfg(id); return e != null && e.mostrar;
         }
         public Image IconeDoEfeito(int id) { var e = Cfg(id); return Dados.IconeEfeito(e != null ? e.icone : id); }
         public string NomeDoEfeito(int id) { var e = Cfg(id); return e != null && e.icone >= 0 ? Dados.NomeEfeito(e.icone) : "Efeito " + id; }
         /** grava cada efeito novo que aparece no personagem (com o palpite de ícone) e a maior duração vista */
+        // um efeito entra na lista quando COMEÇA no jogo (ao usar o buff); o que já estava ativo quando o app abriu
+        // ou o que a pessoa tirou da lista só volta se começar de novo
+        HashSet<int> ativosAntes; int leiturasVistas = -1;
+        public event Action<int, long> EfeitoComecou;   // id, duração total (0 = sem tempo)
         void Aprender()
         {
+            int lidas = Leitor.leituras;
+            if (lidas == leiturasVistas) return;
+            var agora = Leitor.efeitos; var ids = new HashSet<int>(agora.Select(x => x.id));
+            if (ativosAntes == null || lidas < leiturasVistas || leiturasVistas <= 0) { ativosAntes = ids; leiturasVistas = lidas; return; } // primeira leitura (ou outro cliente)
+            leiturasVistas = lidas;
             bool mudou = false;
-            foreach (var e in Leitor.efeitos)
+            foreach (var e in agora)
             {
                 long total = e.fim > 0 ? e.total : 0;
                 var c = Cfg(e.id);
-                if (c == null) { cfg.efeitos.Add(Efeitos.Palpite(e.id, total)); mudou = true; Leitor.Diag("efeito novo " + e.id + " (" + Efeitos.Duracao(total) + ")"); }
-                else if (total > c.duracao) { c.duracao = total; mudou = true; }
+                if (!ativosAntes.Contains(e.id))
+                {
+                    Leitor.Diag("efeito começou " + e.id + " (" + Efeitos.Duracao(total) + ")");
+                    if (EfeitoComecou != null) EfeitoComecou(e.id, total);
+                    if (c == null && ferramentaBuffs == null) { cfg.efeitos.Add(Efeitos.Palpite(e.id, total)); mudou = true; }
+                }
+                if (c != null && total > c.duracao) { c.duracao = total; mudou = true; }
             }
+            ativosAntes = ids;
             if (mudou) Salvar();
         }
         public void SalvarEfeitos(List<EfeitoCfg> l)

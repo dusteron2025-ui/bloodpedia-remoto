@@ -162,6 +162,7 @@ public static string DescricaoEfeito(int id)
         public static volatile List<object> barra;                  // conjuntos de atalhos do jogo (Barra.Conjuntos)
         public static volatile string erro;
         public static volatile int pidJogo;
+        public static volatile int leituras;                       // quantas vezes os efeitos já foram lidos (deste cliente)
         public static IntPtr janelaJogo;                             // janela principal do cliente escolhido
         public class Cliente { public int pid; public string nome; public IntPtr janela; public override string ToString() { return (nome ?? "Personagem não lido") + "  (PID " + pid + ")"; } }
         public static volatile List<Cliente> clientes = new List<Cliente>();
@@ -238,7 +239,7 @@ public static string DescricaoEfeito(int id)
                         recargas = new Dictionary<int, Recarga>(); efeitos = new List<Efeito>(); barra = null;
                         Thread.Sleep(500); proxLista = 0; continue;
                     }
-                    if (c.pid != pidJogo) { barra = null; proxBarra = 0; }
+                    if (c.pid != pidJogo) { barra = null; proxBarra = 0; leituras = 0; efeitos = new List<Efeito>(); }
                     pidJogo = c.pid; janelaJogo = c.janela; Barra.PidAlvo = c.pid;
 
                     string e; long agora = Agora;
@@ -250,7 +251,7 @@ public static string DescricaoEfeito(int id)
                     var ef = Barra.Efeitos(out e);
                     var ne = new List<Efeito>();
                     foreach (var x in ef) ne.Add(new Efeito { id = (int)x[0], fim = x[1] > 0 ? agora + x[1] : 0, total = x[2] });
-                    efeitos = ne;
+                    efeitos = ne; leituras++;
                     var sigEf = string.Join(",", ne.Select(x => x.id)) + "|" + pidJogo;
                     if (sigEf != ultimoDiag) { ultimoDiag = sigEf; Diag("cliente " + pidJogo + (e != null ? " (" + e + ")" : "") + " · efeitos: " + string.Join(", ", ef.Select(x => x[0] + "=" + Tempo.Curto(x[1]) + "/" + x[2] + "ms"))); }
 
@@ -284,6 +285,8 @@ public static string DescricaoEfeito(int id)
                     new Efeito { id = 41, fim = agora + 1800000 - (agora % 60000), total = 1800000 },
                     new Efeito { id = 8, fim = 0 },
                     new Efeito { id = 128, fim = agora + 10000 - (agora % 10000), total = 10000 } };
+                if (agora % 20000 > 12000) efeitos = efeitos.Where(x => x.id != 128).ToList(); // a Barreira Arcana vai e volta
+                leituras++;
                 Thread.Sleep(120);
             }
         }

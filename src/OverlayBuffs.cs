@@ -70,17 +70,24 @@ namespace BloodpediaRemoto
             copia = app.cfg.efeitos.Select(e => e.Copia()).ToList();
 
             var titulo = new Rotulo { Text = "Buffs", Fonte = Tema.Titulo, Bounds = new Rectangle(24, 14, 400, 30) };
-            var sub = new Rotulo { Text = "Use suas magias de buff no jogo: cada efeito novo aparece aqui. Confira o ícone e escolha o que mostrar.", Cor = Tema.Mudo, Bounds = new Rectangle(24, 42, 780, 20) };
+            var sub = new Rotulo { Text = "Use uma magia de buff no jogo: quando o buff começa, ele entra aqui. Confira o ícone, marque se mostra e salve.", Cor = Tema.Mudo, Bounds = new Rectangle(24, 42, 780, 20) };
             var fechar = new Botao { Text = "✕", Estilo = Botao.Tipo.Icone, Bounds = new Rectangle(ClientSize.Width - 52, 16, 36, 36) };
             fechar.Click += (a, b) => Close();
             Tema.Arrastavel(this, this); Tema.Arrastavel(titulo, this); Tema.Arrastavel(sub, this);
 
             var secLista = new Secao { Text = "Efeitos vistos no jogo", Bounds = new Rectangle(24, 88, 300, 18) };
             lista.Bounds = new Rectangle(24, 112, 306, 432);
-            var btExportar = new Botao { Text = "Exportar lista", Bounds = new Rectangle(24, 560, 300, 42) };
+            var btExportar = new Botao { Text = "Exportar lista", Bounds = new Rectangle(24, 560, 146, 42) };
+            var btZerar = new Botao { Text = "Zerar lista", Estilo = Botao.Tipo.Perigo, Bounds = new Rectangle(178, 560, 146, 42) };
+            btZerar.Click += (a, b) =>
+            {
+                if (copia.Count == 0) return;
+                if (!Tema.Confirmar(this, "Zerar a lista", "Todos os efeitos saem da lista. Depois, cada buff que você usar no jogo entra de novo para você configurar. Só vale ao salvar.", "Zerar", true)) return;
+                copia.Clear(); atual = null; mudou = true; Lista(); Mostrar();
+            };
             btExportar.Click += (a, b) => Exportar();
             vazio.Bounds = new Rectangle(370, 120, 480, 80);
-            vazio.Text = "Nenhum efeito visto ainda. Abra o jogo e use uma magia de buff: ela aparece na lista ao lado com o ícone e o tempo.";
+            vazio.Text = "Lista vazia. Use uma magia de buff no jogo: assim que o buff começar, ele aparece na lista ao lado para você conferir o ícone e marcar se mostra. Depois use o próximo, e assim por diante.";
 
             grande.Bounds = new Rectangle(356, 88, 64, 64);
             nome.Bounds = new Rectangle(434, 88, 420, 30);
@@ -97,7 +104,7 @@ namespace BloodpediaRemoto
             btSalvar.Click += (a, b) => Salvar();
 
             detalhe.AddRange(new Control[] { grande, nome, info, desc, secMostrar, segMostrar, secIcone, icones, btRemover });
-            Controls.AddRange(new Control[] { titulo, sub, fechar, secLista, lista, vazio, btCancelar, btSalvar, btExportar });
+            Controls.AddRange(new Control[] { titulo, sub, fechar, secLista, lista, vazio, btCancelar, btSalvar, btExportar, btZerar });
             Controls.AddRange(detalhe.ToArray());
 
             lista.Escolheu += (a, b) => { atual = (EfeitoCfg)lista.Itens[lista.Selecionado].dado; Mostrar(); };
@@ -112,23 +119,37 @@ namespace BloodpediaRemoto
             btRemover.Click += (a, b) =>
             {
                 if (atual == null) return;
-                copia.Remove(atual); atual = null; Marcar(); Lista(); Mostrar();
+                copia.Remove(atual); atual = null; mudou = true; Lista(); Mostrar();
             };
             FormClosing += (a, e) =>
             {
                 if (mudou && DialogResult != DialogResult.OK && !Tema.Confirmar(this, "Sair sem salvar?", "As mudanças nos buffs não foram salvas.", "Sair sem salvar", true)) e.Cancel = true;
             };
 
-            // efeitos novos aparecem enquanto a ferramenta está aberta; o tempo dos ativos corre
+            // um efeito que COMEÇA no jogo (ao usar o buff) entra na lista; o tempo dos ativos corre
+            Action<int, long> comecou = (id, total) =>
+            {
+                var c = copia.FirstOrDefault(x => x.id == id);
+                if (c == null)
+                {
+                    var salvo = app.cfg.efeitos.FirstOrDefault(x => x.id == id);
+                    c = salvo != null ? salvo.Copia() : Efeitos.Palpite(id, total);
+                    copia.Add(c); atual = c; mudou = true; Lista(); Mostrar();
+                }
+                else if (total > c.duracao) c.duracao = total;
+            };
+            app.EfeitoComecou += comecou;
             var t = new System.Windows.Forms.Timer { Interval = 1000 };
             t.Tick += (a, b) =>
             {
-                foreach (var e in app.cfg.efeitos)
-                    if (!copia.Any(x => x.id == e.id)) copia.Add(e.Copia());
-                    else { var c = copia.First(x => x.id == e.id); if (e.duracao > c.duracao) c.duracao = e.duracao; }
+                foreach (var e in Leitor.efeitos)
+                {
+                    var c = copia.FirstOrDefault(x => x.id == e.id); long total = e.fim > 0 ? e.total : 0;
+                    if (c != null && total > c.duracao) c.duracao = total;
+                }
                 Lista(); if (atual != null) Info();
             };
-            t.Start(); FormClosed += (a, b) => t.Dispose();
+            t.Start(); FormClosed += (a, b) => { t.Dispose(); app.EfeitoComecou -= comecou; };
 
             atual = Ordenados().FirstOrDefault();
             Lista(); Mostrar();
