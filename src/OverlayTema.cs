@@ -339,36 +339,88 @@ namespace BloodpediaRemoto
         }
     }
 
-/** fileira de chips (como os .chip do remoto): um escolhido */
+    /** fileira de chips (como os .chip do remoto): um escolhido; com muitas barras, setas ‹ › e roda do mouse para navegar */
     class Chips : Ctl
     {
         public class Item { public string texto, sub; public object dado; }
         public List<Item> Itens = new List<Item>();
         public int Selecionado = -1; public event EventHandler Escolheu;
-        List<Rectangle> caixas = new List<Rectangle>();
+        List<Rectangle> caixas = new List<Rectangle>();   // posição na fileira, sem a rolagem
+        int rolagem; const int SETA = 32, GAP = 6;
         public Chips() { Cursor = Cursors.Hand; }
-        public void Definir(List<Item> l, int sel) { Itens = l; Selecionado = sel; Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e)
+
+        void Medir()
         {
-            var g = e.Graphics; Tema.Preparar(g); caixas.Clear(); int x = 0;
-            var pt = PointToClient(Cursor.Position);
-            for (int i = 0; i < Itens.Count; i++)
+            caixas.Clear(); int x = 0;
+            foreach (var it in Itens)
             {
-                var it = Itens[i]; bool on = i == Selecionado;
                 int w1 = TextRenderer.MeasureText(it.texto, Tema.Negrito).Width, w2 = string.IsNullOrEmpty(it.sub) ? 0 : TextRenderer.MeasureText(it.sub, Tema.Pequena).Width;
-                var r = new Rectangle(x, 0, w1 + w2 + 22, Height); caixas.Add(r); x = r.Right + 6;
-                bool hov = sobre && r.Contains(pt);
-                Tema.Caixa(g, r, Height / 2f, on ? Tema.Acc : hov ? Tema.Painel3 : Tema.Painel2, on ? Color.Transparent : Tema.Linha);
-                Tema.Escrever(g, it.texto, Tema.Negrito, on ? Tema.AccTinta : Tema.Texto, new Rectangle(r.X + 11, 0, w1, Height), TextFormatFlags.Left);
-                if (w2 > 0) Tema.Escrever(g, it.sub, Tema.Pequena, on ? Color.FromArgb(170, Tema.AccTinta) : Tema.Mudo, new Rectangle(r.X + 11 + w1 - 2, 0, w2 + 4, Height), TextFormatFlags.Left);
+                caixas.Add(new Rectangle(x, 0, w1 + w2 + 22, Height)); x += w1 + w2 + 22 + GAP;
             }
         }
+        int Total { get { return caixas.Count == 0 ? 0 : caixas[caixas.Count - 1].Right; } }
+        bool Setas { get { return Total > Width; } }
+        Rectangle Area { get { return Setas ? new Rectangle(SETA + 6, 0, Width - 2 * (SETA + 6), Height) : ClientRectangle; } }
+        Rectangle SetaEsq { get { return new Rectangle(0, (Height - SETA) / 2, SETA, SETA); } }
+        Rectangle SetaDir { get { return new Rectangle(Width - SETA, (Height - SETA) / 2, SETA, SETA); } }
+        int MaxRolagem { get { return Math.Max(0, Total - Area.Width); } }
+        Rectangle NaTela(int i) { var r = caixas[i]; r.X += Area.X - rolagem; return r; }
+
+        public void Definir(List<Item> l, int sel)
+        {
+            Itens = l; Selecionado = sel; Medir();
+            if (sel >= 0 && sel < caixas.Count) // deixa a barra escolhida à vista
+            {
+                var r = caixas[sel];
+                if (r.X < rolagem) rolagem = r.X;
+                else if (r.Right > rolagem + Area.Width) rolagem = r.Right - Area.Width;
+            }
+            rolagem = Math.Max(0, Math.Min(MaxRolagem, rolagem)); Invalidate();
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); Medir(); rolagem = Math.Max(0, Math.Min(MaxRolagem, rolagem)); }
+        void Rolar(int d) { rolagem = Math.Max(0, Math.Min(MaxRolagem, rolagem + d)); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; Tema.Preparar(g);
+            if (caixas.Count != Itens.Count) Medir();
+            var pt = PointToClient(Cursor.Position); var area = Area;
+            var antes = g.Clip; g.SetClip(area);
+            for (int i = 0; i < Itens.Count; i++)
+            {
+                var it = Itens[i]; bool on = i == Selecionado; var r = NaTela(i);
+                if (r.Right < area.Left || r.Left > area.Right) continue;
+                int w1 = TextRenderer.MeasureText(it.texto, Tema.Negrito).Width;
+                bool hov = sobre && r.Contains(pt) && area.Contains(pt);
+                Tema.Caixa(g, r, Height / 2f, on ? Tema.Acc : hov ? Tema.Painel3 : Tema.Painel2, on ? Color.Transparent : Tema.Linha);
+                Tema.Escrever(g, it.texto, Tema.Negrito, on ? Tema.AccTinta : Tema.Texto, new Rectangle(r.X + 11, 0, w1, Height), TextFormatFlags.Left);
+                if (!string.IsNullOrEmpty(it.sub))
+                    Tema.Escrever(g, it.sub, Tema.Pequena, on ? Color.FromArgb(170, Tema.AccTinta) : Tema.Mudo, new Rectangle(r.X + 11 + w1 - 2, 0, r.Width - w1 - 11, Height), TextFormatFlags.Left);
+            }
+            g.Clip = antes;
+            if (!Setas) return;
+            Seta(g, SetaEsq, "‹", rolagem > 0, pt);
+            Seta(g, SetaDir, "›", rolagem < MaxRolagem, pt);
+        }
+        void Seta(Graphics g, Rectangle r, string s, bool ativa, Point pt)
+        {
+            bool hov = ativa && sobre && r.Contains(pt);
+            Tema.Caixa(g, r, r.Height / 2f, hov ? Tema.Painel3 : Tema.Painel2, Tema.Linha);
+            Tema.Escrever(g, s, Tema.Titulo, ativa ? Tema.Texto : Color.FromArgb(70, Tema.Mudo), new Rectangle(r.X, r.Y - 2, r.Width, r.Height));
+        }
         protected override void OnMouseMove(MouseEventArgs e) { Invalidate(); base.OnMouseMove(e); }
+        protected override void OnMouseWheel(MouseEventArgs e) { if (Setas) Rolar(-e.Delta / 2); base.OnMouseWheel(e); }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Focus(); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            for (int i = 0; i < caixas.Count; i++) if (caixas[i].Contains(e.Location)) { Selecionado = i; Invalidate(); if (Escolheu != null) Escolheu(this, EventArgs.Empty); break; }
+            if (Setas && SetaEsq.Contains(e.Location)) { Rolar(-Area.Width * 2 / 3); return; }
+            if (Setas && SetaDir.Contains(e.Location)) { Rolar(Area.Width * 2 / 3); return; }
+            if (!Area.Contains(e.Location)) return;
+            for (int i = 0; i < caixas.Count; i++)
+                if (NaTela(i).Contains(e.Location)) { Selecionado = i; Invalidate(); if (Escolheu != null) Escolheu(this, EventArgs.Empty); break; }
             base.OnMouseClick(e);
         }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { if (Setas && (SetaEsq.Contains(e.Location) || SetaDir.Contains(e.Location))) OnMouseClick(e); }
     }
 
     // ---------------- menus escuros (bandeja e botão direito) ----------------

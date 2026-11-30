@@ -376,7 +376,7 @@ namespace BloodpediaRemoto
                 chips.Definir(lc, sel);
                 var barra = Leitor.MagiasDaBarra().Where(a => Convert.ToInt32(a["conjunto"]) == conj).ToList();
                 dica.Text = barras.Count == 0 ? "Esperando a barra do jogo (entre com o personagem)…"
-                    : barras.Count > 1 ? "Escolha a barra da classe que está jogando e toque nas magias para pôr ou tirar." : "Toque para pôr ou tirar deste grupo.";
+                    : barras.Count > 1 ? "Escolha a barra da sua classe e toque nas magias." : "Toque para pôr ou tirar deste grupo.";
                 var l = new List<Grade.Item>(); var vistas = new HashSet<int>();
                 foreach (var a in barra)
                 {
