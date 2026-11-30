@@ -28,6 +28,7 @@ namespace BloodpediaRemoto
         public bool vertical = false, fundo = true, tecla = true;
         public int tamanho = 40, x = -1, y = -1;
         public List<int> ocultos = new List<int>(); // buffs que o usuário não quer ver
+        public List<int> mostrar = new List<int>(); // efeitos sem ícone que o usuário quer ver (sem ícone ficam escondidos)
     }
     /** preset: uma arrumação inteira salva com um nome (grupos, formato, posições e a barra do jogo) */
     class Preset { public string nome = ""; public List<Grupo> grupos = new List<Grupo>(); public int conjunto = -1; }
@@ -113,6 +114,12 @@ namespace BloodpediaRemoto
         }
 /** todos os efeitos conhecidos (da pasta "Efeitos do jogo") */
         public static List<int> IdsEfeitos() { Carregar(); return efeitos.Keys.Select(k => int.Parse(k)).OrderBy(k => k).ToList(); }
+/** o grupo de buffs mostra este efeito? (sem ícone conhecido, só se o usuário ligou) */
+        public static bool Visivel(Grupo g, int id)
+        {
+            if (g.ocultos.Contains(id)) return false;
+            return IconeEfeito(id) != null || g.mostrar.Contains(id);
+        }
         public static string NomeEfeito(int id)
         {
             Carregar(); Dictionary<string, object> d;
@@ -428,7 +435,7 @@ namespace BloodpediaRemoto
             {
                 foreach (var e in Leitor.efeitos)
                 {
-                    if (g.ocultos.Contains(e.id)) continue;
+                    if (!Dados.Visivel(g, e.id)) continue;
                     long resta = e.fim > 0 ? e.fim - agora : 0;
                     ids.Add(e.id); textos.Add(Tempo.Curto(resta)); fracoes.Add(0);
                 }

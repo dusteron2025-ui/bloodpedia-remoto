@@ -444,7 +444,7 @@ namespace BloodpediaRemoto
                 {
                     var at = ativos.FirstOrDefault(e => e.id == id);
                     string tempo = at == null ? "" : at.fim > 0 ? Tempo.Curto(at.fim - agora) : "ativo";
-                    lb.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = tempo, on = !g.ocultos.Contains(id), dado = id });
+                    lb.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = tempo, on = Dados.Visivel(g, id), dado = id });
                 }
                 grade.Vazio = "";
                 grade.Definir(lb);
@@ -489,8 +489,9 @@ namespace BloodpediaRemoto
             if (g.tipo == "buffs")
             {
                 int idb = (int)grade.Itens[i].dado;
-                if (g.ocultos.Contains(idb)) g.ocultos.Remove(idb); else g.ocultos.Add(idb);
-                grade.Itens[i].on = !g.ocultos.Contains(idb); grade.Invalidate();
+                if (Dados.Visivel(g, idb)) { g.ocultos.Add(idb); g.mostrar.Remove(idb); }
+                else { g.ocultos.Remove(idb); if (Dados.IconeEfeito(idb) == null && !g.mostrar.Contains(idb)) g.mostrar.Add(idb); }
+                grade.Itens[i].on = Dados.Visivel(g, idb); grade.Invalidate();
                 app.Salvar(); app.Redesenhar(g); return;
             }
             var a = (Dictionary<string, object>)grade.Itens[i].dado; int id = Convert.ToInt32(a["magia"]);
