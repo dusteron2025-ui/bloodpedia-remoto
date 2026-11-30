@@ -19,6 +19,7 @@ namespace BloodpediaRemoto
             {
                 if (!novo) { MessageBox.Show("O Bloodpedia Overlay já está aberto (ícone perto do relógio).", "Bloodpedia Overlay"); return; }
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                ToolStripManager.Renderer = new MenuEscuro(); // menus no mesmo visual do remoto
                 Application.Run(new Aplicativo());
             }
         }
@@ -29,6 +30,8 @@ namespace BloodpediaRemoto
         readonly System.Windows.Forms.Timer relogio;
         readonly ToolStripMenuItem miOrganizar, miSoJogo;
         JanelaConfig config;
+        readonly PilulaOrganizar pilula;
+        public Rectangle AreaJogo { get; private set; }
         object barraVista;
         public bool Organizando { get; private set; }
 
@@ -36,7 +39,7 @@ namespace BloodpediaRemoto
         {
             Leitor.escolhido = cfg.cliente ?? "";
             Leitor.Iniciar();
-            var menu = new ContextMenuStrip();
+            var menu = new ContextMenuStrip(); MenuEscuro.Aplicar(menu);
             var miCliente = new ToolStripMenuItem("Cliente do jogo");
             miCliente.DropDownItems.Add("(procurando…)");
             menu.Items.Add(miCliente);
@@ -48,6 +51,7 @@ namespace BloodpediaRemoto
             menu.Items.Add(miSoJogo);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Sair", null, (a, b) => Sair());
+            pilula = new PilulaOrganizar(this);
             Icon ic; try { ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { ic = SystemIcons.Application; }
             bandeja = new NotifyIcon { Icon = ic, Text = "Bloodpedia Overlay", ContextMenuStrip = menu, Visible = true };
             bandeja.DoubleClick += (a, b) => AbrirConfig(null);
@@ -57,6 +61,9 @@ namespace BloodpediaRemoto
             relogio.Tick += (a, b) => Passo();
             relogio.Start();
 
+#if TESTE
+            AbrirConfig(null);
+#endif
             if (!cfg.grupos.Any(g => g.tipo == "magias"))
             {
                 bandeja.ShowBalloonTip(5000, "Bloodpedia Overlay", "Escolha as magias da sua barra do jogo para mostrar na tela.", ToolTipIcon.Info);
@@ -109,16 +116,15 @@ namespace BloodpediaRemoto
                 if (config != null) config.BarraLida();
             }
 
-                        // preso ao cliente escolhido: acompanha a janela do jogo e some com ela minimizada
+            // preso ao cliente escolhido: acompanha a janela do jogo e some com ela minimizada
             var jogo = Leitor.janelaJogo; RECT rj; bool temJogo = jogo != IntPtr.Zero && IsWindow(jogo) && !IsIconic(jogo) && Borda(jogo, out rj);
-            if (temJogo) { Borda(jogo, out rj); Origem = new Point(rj.L, rj.T); }
-            else { var t = Screen.PrimaryScreen.WorkingArea; Origem = t.Location; jogo = IntPtr.Zero; }
+            if (temJogo) { Borda(jogo, out rj); Origem = new Point(rj.L, rj.T); AreaJogo = Rectangle.FromLTRB(rj.L, rj.T, rj.R, rj.B); }
+            else { var t = Screen.PrimaryScreen.WorkingArea; Origem = t.Location; AreaJogo = t; jogo = IntPtr.Zero; }
 #if TESTE
             bool ver = true;
 #else
             bool ver = Organizando || (temJogo && (!cfg.soComJogo || Teclado.JogoNaFrente() || DoProprio()));
 #endif
-            // || Teclado.JogoNaFrente() || DoProprio();
             foreach (var j in janelas) { if (ver) j.Prender(jogo, Origem, jogo == IntPtr.Zero); j.Mostrar(ver); if (ver) j.Atualizar(false); }
         }
 
@@ -145,7 +151,8 @@ namespace BloodpediaRemoto
         {
             Organizando = sim; miOrganizar.Checked = sim;
             foreach (var j in janelas) j.Atualizar(true);
-            if (sim) bandeja.ShowBalloonTip(4000, "Organizar", "Arraste os grupos. Roda do mouse muda o tamanho; botão direito tem mais opções. Desligue pelo ícone da bandeja.", ToolTipIcon.Info);
+            if (sim) { pilula.Location = new Point(AreaJogo.Left + (AreaJogo.Width - pilula.Width) / 2, AreaJogo.Top + 40); pilula.Show(); }
+            else pilula.Hide();
             if (config != null) config.Atualizar();
         }
 
@@ -158,14 +165,14 @@ namespace BloodpediaRemoto
         public void Separar(JanelaGrupo de, ItemMagia it)
         {
             de.g.itens.Remove(it);
-            var g = new Grupo { tipo = "magias", fundo = de.g.fundo, tecla = de.g.tecla, tamanho = de.g.tamanho, x = de.Left + 30, y = de.Bottom + 12 };
+            var g = new Grupo { tipo = "magias", fundo = de.g.fundo, tecla = de.g.tecla, tamanho = de.g.tamanho, x = de.g.x + 30, y = de.g.y + de.Height + 12 };
             g.itens.Add(it); cfg.grupos.Add(g);
             Criar(g).Mostrar(true); de.Atualizar(true); Salvar();
         }
 
         public void Excluir(JanelaGrupo j)
         {
-            if (MessageBox.Show("Excluir este grupo da tela?", "Bloodpedia Overlay", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (!Tema.Confirmar(null, "Excluir grupo", "Este grupo sai da tela. As magias continuam na barra do jogo.", "Excluir", true)) return;
             cfg.grupos.Remove(j.g); janelas.Remove(j); j.Close(); Salvar();
             if (config != null) config.Atualizar();
         }
@@ -186,163 +193,221 @@ namespace BloodpediaRemoto
         }
     }
 
-    // ---------------- janela de configuração ----------------
-    class JanelaConfig : Form
+    // ---------------- janela de configuração (mesmo visual do remoto) ----------------
+    class JanelaConfig : FormEscuro
     {
         readonly Aplicativo app;
-        readonly ListBox lstGrupos = new ListBox();
-        readonly CheckedListBox lstMagias = new CheckedListBox();
-        readonly RadioButton rbHoriz = new RadioButton { Text = "Horizontal" }, rbVert = new RadioButton { Text = "Vertical" };
-        readonly CheckBox ckFundo = new CheckBox { Text = "Com fundo" }, ckTecla = new CheckBox { Text = "Mostrar a tecla" };
-        readonly NumericUpDown nuTam = new NumericUpDown { Minimum = 20, Maximum = 128 };
-        readonly Label lbMagias = new Label(), lbStatus = new Label();
-        readonly Button btOrganizar = new Button(), btMostrarBuffs = new Button { Text = "Voltar a mostrar os buffs escondidos" };
-        readonly ComboBox cbCliente = new ComboBox();
-        bool preenchendo;
-        void MontarClientes()
-        {
-            cbCliente.Items.Clear(); cbCliente.Items.Add("Automático (o cliente que estiver na frente)");
-            int sel = 0;
-            foreach (var c in Leitor.clientes)
-                if (c.nome != null) { int i = cbCliente.Items.Add(c); if (string.Equals(c.nome, app.cfg.cliente, StringComparison.OrdinalIgnoreCase)) sel = i; }
-            if (sel == 0 && !string.IsNullOrEmpty(app.cfg.cliente)) sel = cbCliente.Items.Add(app.cfg.cliente + "  (fechado)");
-            cbCliente.SelectedIndex = sel;
-        }
-        List<Dictionary<string, object>> magiasBarra = new List<Dictionary<string, object>>();
+        readonly Cartoes cartoes = new Cartoes();
+        readonly Grade grade = new Grade();
+        readonly Secao secDireita = new Secao(), secAparencia = new Secao { Text = "Aparência" };
+        readonly Rotulo dica = new Rotulo { Cor = Tema.Mudo, Quebra = true }, status = new Rotulo { Cor = Tema.Mudo, Fonte = Tema.Pequena };
+        readonly Seg segOrient = new Seg { Opcoes = new[] { "Horizontal", "Vertical" } }, segFundo = new Seg { Opcoes = new[] { "Com fundo", "Sem fundo" } };
+        readonly Seg segTecla = new Seg { Opcoes = new[] { "Com tecla", "Sem tecla" } };
+        readonly Passo passo = new Passo { Rotulo = "Tamanho", Min = 20, Max = 128, Pulo = 4 };
+        readonly Botao btOrganizar = new Botao { Estilo = Botao.Tipo.Pri }, btExcluir = new Botao { Text = "Excluir grupo", Estilo = Botao.Tipo.Perigo };
+        readonly Botao btCliente = new Botao(), btMostrarBuffs = new Botao { Text = "Voltar a mostrar os buffs escondidos" };
+        Grupo atual;
 
         public JanelaConfig(Aplicativo app)
         {
             this.app = app;
-            Text = "Bloodpedia Overlay"; Font = new Font("Segoe UI", 9.5f); StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(640, 512); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
+            Text = "Bloodpedia Overlay"; ShowInTaskbar = true; StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(800, 584);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            var lb = new Label { Text = "Grupos na tela", Location = new Point(12, 10), AutoSize = true };
-            lstGrupos.SetBounds(12, 32, 200, 300);
-            var btMag = new Button { Text = "+ Barra de magias" }; btMag.SetBounds(12, 338, 200, 30);
-            var btBuf = new Button { Text = "+ Barra de buffs" }; btBuf.SetBounds(12, 372, 200, 30);
-            var btExc = new Button { Text = "Excluir grupo" }; btExc.SetBounds(12, 406, 200, 30);
+            var titulo = new Rotulo { Text = "Bloodpedia Overlay", Fonte = Tema.Titulo, Bounds = new Rectangle(24, 14, 400, 30) };
+            var sub = new Rotulo { Text = "Barras de magias e buffs por cima do jogo", Cor = Tema.Mudo, Bounds = new Rectangle(24, 42, 500, 20) };
+            var fechar = new Botao { Text = "✕", Estilo = Botao.Tipo.Icone, Bounds = new Rectangle(ClientSize.Width - 52, 16, 36, 36) };
+            fechar.Click += (a, b) => Close();
+            Tema.Arrastavel(this, this); Tema.Arrastavel(titulo, this); Tema.Arrastavel(sub, this);
 
-            lbMagias.SetBounds(228, 10, 400, 20);
-            lstMagias.SetBounds(228, 32, 400, 250); lstMagias.CheckOnClick = true;
-            btMostrarBuffs.SetBounds(228, 32, 300, 30);
-            rbHoriz.SetBounds(228, 292, 100, 24); rbVert.SetBounds(332, 292, 100, 24);
-            ckFundo.SetBounds(228, 320, 120, 24); ckTecla.SetBounds(352, 320, 140, 24);
-            var lt = new Label { Text = "Tamanho dos ícones", Location = new Point(228, 352), AutoSize = true };
-            nuTam.SetBounds(372, 349, 70, 24);
-            btOrganizar.SetBounds(228, 388, 250, 32);
-            lbStatus.SetBounds(228, 428, 400, 36); lbStatus.ForeColor = Color.DimGray;
+            // coluna da esquerda: grupos e cliente
+            var secGrupos = new Secao { Text = "Grupos na tela", Bounds = new Rectangle(24, 88, 260, 18) };
+            cartoes.Bounds = new Rectangle(24, 112, 266, 298);
+            var btMag = new Botao { Text = "+ Magias", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(24, 420, 126, 42) };
+            var btBuf = new Botao { Text = "+ Buffs", Bounds = new Rectangle(158, 420, 126, 42) };
+            var secCliente = new Secao { Text = "Cliente do jogo", Bounds = new Rectangle(24, 480, 260, 18) };
+            btCliente.Bounds = new Rectangle(24, 502, 260, 42);
+            status.Bounds = new Rectangle(24, 552, 260, 22);
 
-            var lc = new Label { Text = "Cliente do jogo", Location = new Point(12, 478), AutoSize = true };
-            cbCliente.SetBounds(120, 474, 360, 26); cbCliente.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbCliente.DropDown += (a, b) => MontarClientes();
-            cbCliente.SelectionChangeCommitted += (a, b) => { var c = cbCliente.SelectedItem as Leitor.Cliente; if (cbCliente.SelectedIndex == 0) app.EscolherCliente(""); else if (c != null) app.EscolherCliente(c.nome ?? ""); };
-            Controls.Add(lc); Controls.Add(cbCliente);
-            Controls.AddRange(new Control[] { lb, lstGrupos, btMag, btBuf, btExc, lbMagias, lstMagias, btMostrarBuffs, rbHoriz, rbVert, ckFundo, ckTecla, lt, nuTam, btOrganizar, lbStatus });
+            // coluna da direita: magias do grupo e aparência
+            secDireita.Bounds = new Rectangle(316, 88, 460, 18);
+            dica.Bounds = new Rectangle(316, 108, 460, 40);
+            grade.Bounds = new Rectangle(316, 132, 466, 224);
+            btMostrarBuffs.Bounds = new Rectangle(316, 160, 300, 42);
+            secAparencia.Bounds = new Rectangle(316, 370, 460, 18);
+            segOrient.Bounds = new Rectangle(316, 392, 224, 44); segFundo.Bounds = new Rectangle(552, 392, 224, 44);
+            segTecla.Bounds = new Rectangle(316, 446, 224, 44); passo.Bounds = new Rectangle(552, 446, 224, 44);
+            btOrganizar.Bounds = new Rectangle(316, 520, 224, 44); btExcluir.Bounds = new Rectangle(552, 520, 224, 44);
 
-            lstGrupos.SelectedIndexChanged += (a, b) => Preencher();
-            btMag.Click += (a, b) => { var g = app.NovoGrupo("magias"); Atualizar(); Selecionar(g); };
-            btBuf.Click += (a, b) => { var g = app.NovoGrupo("buffs"); Atualizar(); Selecionar(g); };
-            btExc.Click += (a, b) =>
+            Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secCliente, btCliente, status,
+                secDireita, dica, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, btOrganizar, btExcluir });
+
+            cartoes.Escolheu += (a, b) => { var it = cartoes.Itens[cartoes.Selecionado]; atual = (Grupo)it.dado; Preencher(); };
+            btMag.Click += (a, b) => { atual = app.NovoGrupo("magias"); Atualizar(); };
+            btBuf.Click += (a, b) => { atual = app.NovoGrupo("buffs"); Atualizar(); };
+            btExcluir.Click += (a, b) =>
             {
-                var g = Atual(); if (g == null) return;
-                if (MessageBox.Show("Excluir este grupo da tela?", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                app.Excluir(g); Atualizar();
+                if (atual == null || !Tema.Confirmar(this, "Excluir grupo", "Este grupo sai da tela. As magias continuam na barra do jogo.", "Excluir", true)) return;
+                app.Excluir(atual); atual = null; Atualizar();
             };
-            lstMagias.ItemCheck += (a, b) => BeginInvoke((Action)SalvarMagias);
-            rbHoriz.CheckedChanged += (a, b) => Mudar(g => g.vertical = rbVert.Checked);
-            ckFundo.CheckedChanged += (a, b) => Mudar(g => g.fundo = ckFundo.Checked);
-            ckTecla.CheckedChanged += (a, b) => Mudar(g => g.tecla = ckTecla.Checked);
-            nuTam.ValueChanged += (a, b) => Mudar(g => g.tamanho = (int)nuTam.Value);
+            grade.Alternou += (a, i) => Alternar(i);
+            segOrient.Mudou += (a, b) => Mudar(g => g.vertical = segOrient.Indice == 1);
+            segFundo.Mudou += (a, b) => Mudar(g => g.fundo = segFundo.Indice == 0);
+            segTecla.Mudou += (a, b) => Mudar(g => g.tecla = segTecla.Indice == 0);
+            passo.Mudou += (a, b) => Mudar(g => g.tamanho = passo.Valor);
             btOrganizar.Click += (a, b) => app.Organizar(!app.Organizando);
             btMostrarBuffs.Click += (a, b) => Mudar(g => g.ocultos.Clear());
+            btCliente.Click += (a, b) => MenuClientes().Show(btCliente, new Point(0, btCliente.Height + 4));
 
             var t = new System.Windows.Forms.Timer { Interval = 1000 };
-            t.Tick += (a, b) => lbStatus.Text = Leitor.erro ?? (Leitor.barra == null ? "Lendo o jogo…" : "Lendo o jogo: ok");
+            t.Tick += (a, b) => { AtualizarStatus(); if (atual != null && atual.tipo == "buffs") Cartoes(); };
             t.Start(); FormClosed += (a, b) => t.Dispose();
 
+            atual = app.cfg.grupos.FirstOrDefault(g => g.tipo == "magias") ?? app.cfg.grupos.FirstOrDefault();
             Atualizar();
-            if (lstGrupos.Items.Count > 0) lstGrupos.SelectedIndex = 0;
         }
 
-        class ItemLista { public Grupo g; public string texto; public override string ToString() { return texto; } }
-        class ItemMag { public Dictionary<string, object> a; public override string ToString()
-            {
-                string t = a["tecla"] as string ?? "", m = a["mod"] as string ?? "";
-                return (t == "" ? "(sem tecla)" : (m != "" ? m + "+" : "") + t) + "  ·  " + Dados.NomeMagia(Convert.ToInt32(a["magia"]));
-            } }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (var p = new Pen(Tema.Linha)) { e.Graphics.DrawLine(p, 0, 72, Width, 72); e.Graphics.DrawLine(p, 300, 88, 300, Height - 16); }
+        }
 
-        Grupo Atual() { var i = lstGrupos.SelectedItem as ItemLista; return i == null ? null : i.g; }
+        void AtualizarStatus()
+        {
+            string s = Leitor.erro;
+            if (s == null) s = Leitor.barra == null ? "Lendo o jogo…" : "Lendo o jogo";
+            status.Text = "● " + s; status.Cor = Leitor.erro == null && Leitor.barra != null ? Tema.Acc : Tema.Mudo; status.Invalidate();
+            var c = Leitor.clientes.FirstOrDefault(x => x.pid == Leitor.pidJogo);
+            string nome = string.IsNullOrEmpty(app.cfg.cliente) ? "Automático" + (c != null && c.nome != null ? " · " + c.nome : "") : app.cfg.cliente;
+            var txt = nome + "   ▾"; if (btCliente.Text != txt) btCliente.Text = txt;
+        }
+
+        ContextMenuStrip MenuClientes()
+        {
+            var m = new ContextMenuStrip(); MenuEscuro.Aplicar(m);
+            m.Items.Add(new ToolStripMenuItem("Automático (o cliente que estiver na frente)", null, (a, b) => app.EscolherCliente("")) { Checked = string.IsNullOrEmpty(app.cfg.cliente) });
+            m.Items.Add(new ToolStripSeparator());
+            if (Leitor.clientes.Count == 0) m.Items.Add(new ToolStripMenuItem("Nenhum cliente aberto") { Enabled = false });
+            foreach (var c in Leitor.clientes)
+            {
+                var cc = c;
+                m.Items.Add(new ToolStripMenuItem(c.ToString(), null, (a, b) => app.EscolherCliente(cc.nome ?? ""))
+                { Enabled = c.nome != null, Checked = !string.IsNullOrEmpty(app.cfg.cliente) && string.Equals(app.cfg.cliente, c.nome, StringComparison.OrdinalIgnoreCase) });
+            }
+            return m;
+        }
 
         public void Atualizar()
         {
-            var sel = Atual();
-            lstGrupos.Items.Clear(); int nm = 0, nb = 0;
+            if (atual != null && !app.cfg.grupos.Contains(atual)) atual = null;
+            if (atual == null) atual = app.cfg.grupos.FirstOrDefault();
+            Cartoes(); Preencher(); AtualizarStatus();
+            btOrganizar.Text = app.Organizando ? "Pronto" : "Mover na tela";
+        }
+
+        public void Selecionar(Grupo g) { atual = g; Atualizar(); }
+        public void BarraLida() { if (atual != null && atual.tipo == "magias") Preencher(); }
+
+        static string Tecla(string t, string m) { return string.IsNullOrEmpty(t) ? "" : (string.IsNullOrEmpty(m) ? "" : m.Substring(0, 1).ToUpper() + m.Substring(1) + "+") + t; }
+
+        void Cartoes()
+        {
+            var l = new List<Cartoes.Item>(); int nm = 0, nb = 0, sel = -1;
             foreach (var g in app.cfg.grupos)
             {
-                string nome = g.tipo == "buffs" ? "Buffs " + (++nb) : "Magias " + (++nm) + " (" + g.itens.Count + ")";
-                lstGrupos.Items.Add(new ItemLista { g = g, texto = nome });
+                var it = new Cartoes.Item { dado = g };
+                string forma = (g.vertical ? "vertical" : "horizontal") + (g.fundo ? " · com fundo" : "");
+                if (g.tipo == "buffs")
+                {
+                    it.titulo = "Buffs" + (app.cfg.grupos.Count(x => x.tipo == "buffs") > 1 ? " " + (++nb) : "");
+                    it.sub = "Buffs ativos · " + forma;
+                    foreach (var e in Leitor.efeitos.Take(4)) it.icones.Add(Dados.IconeEfeito(e.id));
+                }
+                else
+                {
+                    it.titulo = "Magias " + (++nm);
+                    it.sub = (g.itens.Count == 1 ? "1 magia" : g.itens.Count + " magias") + " · " + forma;
+                    foreach (var m in g.itens.Take(4)) it.icones.Add(Dados.IconeMagia(m.magia));
+                }
+                if (g == atual) sel = l.Count;
+                l.Add(it);
             }
-            if (!cbCliente.DroppedDown) MontarClientes();
-            btOrganizar.Text = app.Organizando ? "Terminar de organizar" : "Mover e organizar na tela";
-            if (sel != null) Selecionar(sel); else Preencher();
+            cartoes.Definir(l, sel);
         }
-
-        public void Selecionar(Grupo g)
-        {
-            for (int i = 0; i < lstGrupos.Items.Count; i++) if (((ItemLista)lstGrupos.Items[i]).g == g) { lstGrupos.SelectedIndex = i; return; }
-        }
-
-        public void BarraLida() { if (Atual() != null && Atual().tipo == "magias" && lstMagias.Items.Count == 0) Preencher(); }
 
         void Preencher()
         {
-            var g = Atual(); preenchendo = true;
-            try
+            var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
+            foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, btExcluir }) c.Visible = tem;
+            segTecla.Visible = mag; grade.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
+            if (!tem)
             {
-                bool tem = g != null, mag = tem && g.tipo == "magias";
-                foreach (Control c in new Control[] { rbHoriz, rbVert, ckFundo, nuTam }) c.Enabled = tem;
-                ckTecla.Visible = mag; lstMagias.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
-                lstMagias.Items.Clear();
-                if (!tem) { lbMagias.Text = "Crie um grupo à esquerda."; return; }
-                rbHoriz.Checked = !g.vertical; rbVert.Checked = g.vertical; ckFundo.Checked = g.fundo; ckTecla.Checked = g.tecla;
-                nuTam.Value = Math.Max(20, Math.Min(128, g.tamanho));
-                if (!mag) { lbMagias.Text = "Mostra sozinho os buffs ativos, com o tempo que falta."; return; }
-
-                magiasBarra = Leitor.MagiasDaBarra();
-                lbMagias.Text = magiasBarra.Count == 0 ? "Esperando a barra do jogo (entre com o personagem)…" : "Marque as magias da sua barra do jogo para este grupo:";
-                // as que já estão no grupo vêm primeiro, na ordem do grupo; depois as outras da barra
-                var vistas = new HashSet<int>();
-                foreach (var it in g.itens)
-                {
-                    var a = magiasBarra.FirstOrDefault(x => Convert.ToInt32(x["magia"]) == it.magia)
-                            ?? new Dictionary<string, object> { { "magia", it.magia }, { "tecla", it.tecla }, { "mod", it.mod } };
-                    lstMagias.Items.Add(new ItemMag { a = a }, true); vistas.Add(it.magia);
-                }
-                foreach (var a in magiasBarra)
-                    if (vistas.Add(Convert.ToInt32(a["magia"]))) lstMagias.Items.Add(new ItemMag { a = a }, false);
+                secDireita.Text = "Comece aqui"; dica.Height = 80;
+                dica.Text = "Crie um grupo à esquerda: \"+ Magias\" para uma barra com as magias da sua barra do jogo, ou \"+ Buffs\" para os buffs ativos com o tempo que falta.";
+                secDireita.Invalidate(); dica.Invalidate(); return;
             }
-            finally { preenchendo = false; }
+            segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; passo.Valor = g.tamanho;
+            if (!mag)
+            {
+                secDireita.Text = "Buffs"; dica.Height = 40;
+                dica.Text = "Mostra sozinho os buffs ativos com o tempo que falta (1h, 5m, 30s). Para esconder um, use o botão direito nele em \"Mover na tela\".";
+                btMostrarBuffs.Enabled = g.ocultos.Count > 0;
+                btMostrarBuffs.Text = g.ocultos.Count > 0 ? "Voltar a mostrar " + (g.ocultos.Count == 1 ? "1 buff escondido" : g.ocultos.Count + " buffs escondidos") : "Nenhum buff escondido";
+            }
+            else
+            {
+                secDireita.Text = "Magias da sua barra do jogo"; dica.Height = 20;
+                var barra = Leitor.MagiasDaBarra();
+                dica.Text = barra.Count == 0 ? "Esperando a barra do jogo (entre com o personagem)…" : "Toque para pôr ou tirar deste grupo.";
+                var l = new List<Grade.Item>(); var vistas = new HashSet<int>();
+                foreach (var a in barra)
+                {
+                    int id = Convert.ToInt32(a["magia"]); if (!vistas.Add(id)) continue;
+                    l.Add(new Grade.Item { nome = Dados.NomeMagia(id), icone = Dados.IconeMagia(id), tecla = Tecla(a["tecla"] as string, a["mod"] as string), on = g.itens.Any(x => x.magia == id), dado = a });
+                }
+                foreach (var it in g.itens)   // magias do grupo que saíram da barra do jogo
+                    if (vistas.Add(it.magia))
+                        l.Add(new Grade.Item { nome = Dados.NomeMagia(it.magia), icone = Dados.IconeMagia(it.magia), tecla = Tecla(it.tecla, it.mod), on = true,
+                            dado = new Dictionary<string, object> { { "magia", it.magia }, { "tecla", it.tecla }, { "mod", it.mod } } });
+                grade.Vazio = "Abra o jogo e entre com o personagem: as magias da sua barra aparecem aqui.";
+                grade.Definir(l);
+            }
+            foreach (Control c in Controls) c.Invalidate();
         }
 
-        void SalvarMagias()
+        void Alternar(int i)
         {
-            var g = Atual(); if (preenchendo || g == null || g.tipo != "magias") return;
-            var novos = new List<ItemMagia>();
-            foreach (ItemMag i in lstMagias.CheckedItems)
-            {
-                int id = Convert.ToInt32(i.a["magia"]);
-                var velho = g.itens.FirstOrDefault(x => x.magia == id);
-                novos.Add(velho ?? new ItemMagia { magia = id, tecla = i.a["tecla"] as string ?? "", mod = i.a["mod"] as string ?? "" });
-            }
-            g.itens = novos; app.Salvar(); app.Redesenhar(g);
-            int idx = lstGrupos.SelectedIndex; Atualizar(); if (idx >= 0 && idx < lstGrupos.Items.Count) lstGrupos.SelectedIndex = idx;
+            var g = atual; if (g == null || g.tipo != "magias") return;
+            var a = (Dictionary<string, object>)grade.Itens[i].dado; int id = Convert.ToInt32(a["magia"]);
+            var ja = g.itens.FirstOrDefault(x => x.magia == id);
+            if (ja != null) g.itens.Remove(ja);
+            else g.itens.Add(new ItemMagia { magia = id, tecla = a["tecla"] as string ?? "", mod = a["mod"] as string ?? "" });
+            grade.Itens[i].on = ja == null; grade.Invalidate();
+            app.Salvar(); app.Redesenhar(g); Cartoes();
         }
 
         void Mudar(Action<Grupo> f)
         {
-            var g = Atual(); if (preenchendo || g == null) return;
-            f(g); app.Salvar(); app.Redesenhar(g);
+            var g = atual; if (g == null) return;
+            f(g); app.Salvar(); app.Redesenhar(g); Cartoes(); if (g.tipo == "buffs") Preencher();
         }
+    }
+
+    // ---------------- aviso "organizando" por cima do jogo (como a barra #org do remoto) ----------------
+    class PilulaOrganizar : FormEscuro
+    {
+        public PilulaOrganizar(Aplicativo app)
+        {
+            TopMost = true; StartPosition = FormStartPosition.Manual; ClientSize = new Size(540, 56);
+            var t = new Rotulo { Text = "Organizando", Fonte = Tema.Negrito, Bounds = new Rectangle(18, 0, 100, 56) };
+            var d = new Rotulo { Text = "Arraste · roda = tamanho · botão direito = opções", Cor = Tema.Mudo, Fonte = Tema.Pequena, Bounds = new Rectangle(116, 0, 316, 56) };
+            var b = new Botao { Text = "Pronto", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(440, 9, 88, 38) };
+            b.Click += (a, e) => app.Organizar(false);
+            Controls.AddRange(new Control[] { t, d, b });
+            Tema.Arrastavel(t, this); Tema.Arrastavel(d, this);
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
     }
 }

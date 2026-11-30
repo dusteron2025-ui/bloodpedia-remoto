@@ -29,6 +29,7 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
 - Cada grupo é uma janelinha em camadas (UpdateLayeredWindow), sempre por cima e sem roubar o foco. Os pixels transparentes deixam o clique passar para o jogo.
 - **Magias**: escolhidas da barra real do jogo. O clique aperta a tecla do atalho no jogo. A recarga mostrada é a da memória, então só aparece quando o jogo usou a magia.
 - **Buffs**: efeitos ativos com o tempo que falta em formato curto (`1h`, `5m`, `30s`). Nomes e ícones vêm de `web/efeitos.json` (fora do git), gerado com `node ferramentas/efeitos.js "<pasta Efeitos do jogo>"`.
+- Visual igual ao do remoto (`src/OverlayTema.cs`): escuro com verde-limão, controles desenhados à mão (botões, seletores, cartões, grade de magias), menus escuros, confirmação própria.
 - Organizar: ícone da bandeja › "Mover e organizar". Arrastar move, roda do mouse muda o tamanho, botão direito tem horizontal/vertical, fundo, separar magia e excluir.
 - Configuração em `%LOCALAPPDATA%\BloodpediaOverlay\config.json`.
 - Versão de teste: `-define:TESTE` com manifesto `asInvoker` mostra barra, recargas e buffs de mentira, sem o jogo.

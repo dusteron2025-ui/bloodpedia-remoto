@@ -531,7 +531,7 @@ namespace BloodpediaRemoto
 
         ContextMenuStrip MenuGrupo(int i)
         {
-            var m = new ContextMenuStrip();
+            var m = new ContextMenuStrip(); MenuEscuro.Aplicar(m);
             m.Items.Add(g.vertical ? "Deixar na horizontal" : "Deixar na vertical", null, (a, b) => { g.vertical = !g.vertical; app.Salvar(); Atualizar(true); });
             m.Items.Add(g.fundo ? "Tirar o fundo" : "Pôr fundo", null, (a, b) => { g.fundo = !g.fundo; app.Salvar(); Atualizar(true); });
             if (g.tipo == "magias")
@@ -552,7 +552,7 @@ namespace BloodpediaRemoto
             m.Items.Add("Tamanho: role a roda do mouse em cima").Enabled = false;
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Configurar…", null, (a, b) => app.AbrirConfig(g));
-            m.Items.Add("Excluir este grupo", null, (a, b) => app.Excluir(this));
+            m.Items.Add(new ToolStripMenuItem("Excluir este grupo", null, (a, b) => app.Excluir(this)) { ForeColor = Tema.Vermelho });
             return m;
         }
 
