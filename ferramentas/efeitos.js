@@ -1,4 +1,4 @@
-// Gera web/efeitos.json (nome e ícone de cada efeito/buff) a partir da pasta "Efeitos do jogo"
+// Gera web/efeitos.json (nome, descrição e ícone de cada efeito/buff) a partir da pasta "Efeitos do jogo"
 // (_lista-efeitos.csv + "<id> - <nome>.png"). O arquivo gerado fica fora do git.
 // Uso: node ferramentas/efeitos.js "<pasta Efeitos do jogo>"
 const fs = require("fs"), path = require("path");
@@ -11,7 +11,7 @@ const saida = {};
 for (const l of linhas) {
   const c = l.split(";"), id = parseInt(c[col("Id")], 10); if (!id) continue;
   const img = path.join(pasta, c[col("Imagem")] || "");
-  saida[id] = { nome: c[col("Efeito")], icone: fs.existsSync(img) && /\.png$/i.test(img) ? fs.readFileSync(img).toString("base64") : "" };
+  saida[id] = { nome: c[col("Efeito")], descricao: c[col("Descrição")] || "", icone: fs.existsSync(img) && /\.png$/i.test(img) ? fs.readFileSync(img).toString("base64") : "" };
 }
 fs.writeFileSync(path.join(__dirname, "..", "web", "efeitos.json"), JSON.stringify(saida));
 console.log(Object.keys(saida).length + " efeitos ->", "web/efeitos.json");

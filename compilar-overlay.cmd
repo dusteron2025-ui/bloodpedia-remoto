@@ -7,4 +7,4 @@ cd /d "%~dp0"
 if not exist web\efeitos.json echo {}> web\efeitos.json
 "%NET%\csc.exe" -nologo -target:winexe -platform:anycpu -optimize+ -out:%1BloodpediaOverlay.exe -win32icon:web\icone.ico -win32manifest:src\overlay.manifest ^
   -resource:web\magias.json,magias.json -resource:web\icones-magias.json,icones-magias.json -resource:web\efeitos.json,efeitos.json ^
-  -r:System.Web.Extensions.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll src\Overlay.cs src\OverlayApp.cs src\OverlayTema.cs src\Barra.cs src\Efeitos.cs
+  -r:System.Web.Extensions.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll src\Overlay.cs src\OverlayApp.cs src\OverlayTema.cs src\OverlayBuffs.cs src\Barra.cs src\Efeitos.cs

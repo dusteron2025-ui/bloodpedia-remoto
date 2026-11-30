@@ -48,6 +48,7 @@ namespace BloodpediaRemoto
             menu.Items.Add(miPresets);
             menu.Opening += (a, b) => { MontarClientes(miCliente); miPresets.DropDownItems.Clear(); MontarPresets(miPresets.DropDownItems, null); };
             menu.Items.Add("Configurar…", null, (a, b) => AbrirConfig(null));
+            menu.Items.Add("Configurar buffs…", null, (a, b) => AbrirBuffs());
             miOrganizar = new ToolStripMenuItem("Mover e organizar na tela", null, (a, b) => Organizar(!Organizando));
             menu.Items.Add(miOrganizar);
             miSoJogo = new ToolStripMenuItem("Mostrar só com o jogo na frente", null, (a, b) => { cfg.soComJogo = !cfg.soComJogo; miSoJogo.Checked = cfg.soComJogo; Salvar(); }) { Checked = cfg.soComJogo };
@@ -156,6 +157,41 @@ namespace BloodpediaRemoto
             if (atual != null) itens.Add(new ToolStripMenuItem("Excluir \"" + atual.nome + "\"", null, (a, b) => ExcluirPreset(atual, dono)) { ForeColor = Tema.Vermelho });
         }
 
+// ---------------- efeitos: o que foi aprendido e configurado na ferramenta de buffs ----------------
+        JanelaBuffs ferramentaBuffs;
+        EfeitoCfg Cfg(int id) { return cfg.efeitos.FirstOrDefault(x => x.id == id); }
+        public bool MostrarEfeito(Grupo g, int id)
+        {
+            if (g.ocultos.Contains(id)) return false;
+            var e = Cfg(id); return e != null ? e.mostrar : Dados.IconeEfeito(id) != null;
+        }
+        public Image IconeDoEfeito(int id) { var e = Cfg(id); return Dados.IconeEfeito(e != null ? e.icone : id); }
+        public string NomeDoEfeito(int id) { var e = Cfg(id); return e != null && e.icone >= 0 ? Dados.NomeEfeito(e.icone) : "Efeito " + id; }
+        /** grava cada efeito novo que aparece no personagem (com o palpite de ícone) e a maior duração vista */
+        void Aprender()
+        {
+            bool mudou = false;
+            foreach (var e in Leitor.efeitos)
+            {
+                long total = e.fim > 0 ? e.total : 0;
+                var c = Cfg(e.id);
+                if (c == null) { cfg.efeitos.Add(Efeitos.Palpite(e.id, total)); mudou = true; Leitor.Diag("efeito novo " + e.id + " (" + Efeitos.Duracao(total) + ")"); }
+                else if (total > c.duracao) { c.duracao = total; mudou = true; }
+            }
+            if (mudou) Salvar();
+        }
+        public void SalvarEfeitos(List<EfeitoCfg> l)
+        {
+            cfg.efeitos = l; Salvar();
+            foreach (var j in janelas) j.Atualizar(true);
+            if (config != null) config.Atualizar();
+        }
+        public void AbrirBuffs()
+        {
+            if (ferramentaBuffs == null || ferramentaBuffs.IsDisposed) { ferramentaBuffs = new JanelaBuffs(this); ferramentaBuffs.FormClosed += (a, b) => ferramentaBuffs = null; ferramentaBuffs.Show(); }
+            ferramentaBuffs.Activate();
+        }
+
         public void EscolherCliente(string nome)
         {
             cfg.cliente = nome; Leitor.escolhido = nome; Salvar();
@@ -166,6 +202,7 @@ namespace BloodpediaRemoto
 
         void Passo()
         {
+            Aprender();
             // as teclas dos atalhos acompanham a barra do jogo (se o jogador trocar uma tecla lá)
             var b = Leitor.barra;
             if (b != null && b != barraVista)
@@ -335,7 +372,7 @@ namespace BloodpediaRemoto
             segTecla.Mudou += (a, b) => Mudar(g => g.tecla = segTecla.Indice == 0);
             passo.Mudou += (a, b) => Mudar(g => g.tamanho = passo.Valor);
             btOrganizar.Click += (a, b) => app.Organizar(!app.Organizando);
-            btMostrarBuffs.Click += (a, b) => Mudar(g => g.ocultos.Clear());
+            btMostrarBuffs.Click += (a, b) => app.AbrirBuffs();
             btCliente.Click += (a, b) => MenuClientes().Show(btCliente, new Point(0, btCliente.Height + 4));
 
             var t = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -404,7 +441,7 @@ namespace BloodpediaRemoto
                 {
                     it.titulo = "Buffs" + (app.cfg.grupos.Count(x => x.tipo == "buffs") > 1 ? " " + (++nb) : "");
                     it.sub = "Buffs ativos · " + forma;
-                    foreach (var e in Leitor.efeitos.Take(4)) it.icones.Add(Dados.IconeEfeito(e.id));
+                    foreach (var e in Leitor.efeitos.Where(x => app.MostrarEfeito(g, x.id)).Take(4)) it.icones.Add(app.IconeDoEfeito(e.id));
                 }
                 else
                 {
@@ -422,7 +459,7 @@ namespace BloodpediaRemoto
         {
             var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
             foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, btExcluir }) c.Visible = tem;
-            segTecla.Visible = mag; grade.Visible = tem; chips.Visible = mag; btMostrarBuffs.Visible = false;
+            segTecla.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
             grade.Bounds = mag ? new Rectangle(316, 172, 466, 186) : new Rectangle(316, 132, 466, 226);
             if (!tem)
             {
@@ -433,21 +470,12 @@ namespace BloodpediaRemoto
             segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; passo.Valor = g.tamanho;
             if (!mag)
             {
-                secDireita.Text = "Quais buffs mostrar"; dica.Height = 20;
-                dica.Text = "Toque para mostrar ou esconder. Os ativos agora vêm primeiro, com o tempo.";
-                // todos os efeitos conhecidos + os ativos que não estão na lista; os ativos primeiro
-                var ativos = Leitor.efeitos; long agora = Leitor.Agora;
-                var ids = Dados.IdsEfeitos();
-                foreach (var e in ativos) if (!ids.Contains(e.id)) ids.Add(e.id);
-                var lb = new List<Grade.Item>();
-                foreach (var id in ids.OrderBy(x => ativos.Any(e => e.id == x) ? 0 : 1).ThenBy(x => x))
-                {
-                    var at = ativos.FirstOrDefault(e => e.id == id);
-                    string tempo = at == null ? "" : at.fim > 0 ? Tempo.Curto(at.fim - agora) : "ativo";
-                    lb.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = tempo, on = Dados.Visivel(g, id), dado = id });
-                }
-                grade.Vazio = "";
-                grade.Definir(lb);
+                secDireita.Text = "Buffs"; dica.Height = 44;
+                int n = app.cfg.efeitos.Count(x => x.mostrar), nc = app.cfg.efeitos.Count(x => !x.conferido);
+                dica.Text = "Mostra os buffs ativos com o tempo que falta (1h, 5m, 30s). Quais aparecem e o ícone de cada um ficam na ferramenta de buffs"
+                    + (app.cfg.efeitos.Count == 0 ? "." : ": " + n + (n == 1 ? " buff" : " buffs") + " para mostrar" + (nc > 0 ? ", " + nc + " para conferir." : "."));
+                btMostrarBuffs.Text = "Abrir a ferramenta de buffs"; btMostrarBuffs.Estilo = Botao.Tipo.Pri; btMostrarBuffs.Enabled = true;
+                btMostrarBuffs.Bounds = new Rectangle(316, 160, 300, 42);
             }
             else
             {
@@ -486,14 +514,7 @@ namespace BloodpediaRemoto
         void Alternar(int i)
         {
             var g = atual; if (g == null) return;
-            if (g.tipo == "buffs")
-            {
-                int idb = (int)grade.Itens[i].dado;
-                if (Dados.Visivel(g, idb)) { g.ocultos.Add(idb); g.mostrar.Remove(idb); }
-                else { g.ocultos.Remove(idb); if (Dados.IconeEfeito(idb) == null && !g.mostrar.Contains(idb)) g.mostrar.Add(idb); }
-                grade.Itens[i].on = Dados.Visivel(g, idb); grade.Invalidate();
-                app.Salvar(); app.Redesenhar(g); return;
-            }
+            if (g.tipo != "magias") return;
             var a = (Dictionary<string, object>)grade.Itens[i].dado; int id = Convert.ToInt32(a["magia"]);
             var ja = g.itens.FirstOrDefault(x => x.magia == id);
             if (ja != null) g.itens.Remove(ja);

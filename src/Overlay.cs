@@ -35,6 +35,7 @@ namespace BloodpediaRemoto
     class Config
     {
         public List<Preset> presets = new List<Preset>();
+        public List<EfeitoCfg> efeitos = new List<EfeitoCfg>(); // efeitos vistos no jogo e como mostrar (ferramenta de buffs)
         public string presetAtual = "";          // último preset salvo ou carregado
         public List<Grupo> grupos = new List<Grupo>();
         public bool soComJogo = true;
@@ -114,11 +115,10 @@ namespace BloodpediaRemoto
         }
 /** todos os efeitos conhecidos (da pasta "Efeitos do jogo") */
         public static List<int> IdsEfeitos() { Carregar(); return efeitos.Keys.Select(k => int.Parse(k)).OrderBy(k => k).ToList(); }
-/** o grupo de buffs mostra este efeito? (sem ícone conhecido, só se o usuário ligou) */
-        public static bool Visivel(Grupo g, int id)
+public static string DescricaoEfeito(int id)
         {
-            if (g.ocultos.Contains(id)) return false;
-            return IconeEfeito(id) != null || g.mostrar.Contains(id);
+            Carregar(); Dictionary<string, object> d; object x;
+            return efeitos.TryGetValue(id.ToString(), out d) && d.TryGetValue("descricao", out x) ? Convert.ToString(x) : "";
         }
         public static string NomeEfeito(int id)
         {
@@ -137,6 +137,13 @@ namespace BloodpediaRemoto
             Carregar(); Dictionary<string, object> d; string b64 = null;
             if (magias.TryGetValue(id.ToString(), out d) && d.ContainsKey("icone")) iconesMagias.TryGetValue(Convert.ToString(d["icone"]), out b64);
             return De64("m" + id, b64);
+        }
+/** PNG do ícone de um efeito (para exportar) */
+        public static byte[] PngEfeito(int id)
+        {
+            Carregar(); Dictionary<string, object> d;
+            var b64 = efeitos.TryGetValue(id.ToString(), out d) ? d["icone"] as string : null;
+            try { return string.IsNullOrEmpty(b64) ? null : Convert.FromBase64String(b64); } catch { return null; }
         }
         public static Image IconeEfeito(int id)
         {
@@ -435,7 +442,7 @@ namespace BloodpediaRemoto
             {
                 foreach (var e in Leitor.efeitos)
                 {
-                    if (!Dados.Visivel(g, e.id)) continue;
+                    if (!app.MostrarEfeito(g, e.id)) continue;
                     long resta = e.fim > 0 ? e.fim - agora : 0;
                     ids.Add(e.id); textos.Add(Tempo.Curto(resta)); fracoes.Add(0);
                 }
@@ -499,7 +506,7 @@ namespace BloodpediaRemoto
             int raio = Math.Max(4, S / 6);
             using (var forma = Redondo(cx, raio))
             {
-                var img = g.tipo == "buffs" ? Dados.IconeEfeito(id) : Dados.IconeMagia(id);
+                var img = g.tipo == "buffs" ? app.IconeDoEfeito(id) : Dados.IconeMagia(id);
                 var antes = gr.Clip; gr.SetClip(forma);
                 if (img != null) gr.DrawImage(img, cx);
                 else using (var b = new SolidBrush(Color.FromArgb(230, 36, 40, 32))) gr.FillRectangle(b, cx);
@@ -595,7 +602,7 @@ namespace BloodpediaRemoto
             else if (i >= 0 && i < idsDesenhados.Count)
             {
                 int id = idsDesenhados[i];
-                m.Items.Add("Não mostrar \"" + Dados.NomeEfeito(id) + "\"", null, (a, b) => { g.ocultos.Add(id); app.Salvar(); Atualizar(true); });
+                m.Items.Add("Não mostrar \"" + app.NomeDoEfeito(id) + "\"", null, (a, b) => { g.ocultos.Add(id); app.Salvar(); Atualizar(true); });
             }
             m.Items.Add("Tamanho: role a roda do mouse em cima").Enabled = false;
             m.Items.Add(new ToolStripSeparator());

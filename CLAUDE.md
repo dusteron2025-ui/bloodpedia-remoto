@@ -31,6 +31,7 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
 - **Buffs**: efeitos ativos com o tempo que falta em formato curto (`1h`, `5m`, `30s`). Nomes e ícones vêm de `web/efeitos.json` (fora do git), gerado com `node ferramentas/efeitos.js "<pasta Efeitos do jogo>"`.
 - Visual igual ao do remoto (`src/OverlayTema.cs`): escuro com verde-limão, controles desenhados à mão (botões, seletores, cartões, grade de magias), menus escuros, confirmação própria.
 - Organizar: ícone da bandeja › "Mover e organizar". Arrastar move, roda do mouse muda o tamanho, botão direito tem horizontal/vertical, fundo, separar magia e excluir.
+- **Ferramenta de buffs** (`src/OverlayBuffs.cs`): o app aprende cada efeito novo do personagem (id, ícone palpite = mesmo número da lista, maior duração vista) em `config.efeitos`. A pessoa troca o ícone, marca buff (mostra) ou status (esconde) e salva. "Exportar lista" gera `DocumentosBloodpedia Overlayuffs <data>uffs.csv` + os ícones. Duração de 24h exatas no jogo = sem tempo.
 - **Presets**: a arrumação inteira (grupos, formato, posições e a barra do jogo) salva com um nome; carregar troca tudo de uma vez. Botão na configuração e submenu na bandeja.
 - Configuração em `%LOCALAPPDATA%\BloodpediaOverlay\config.json`.
 - Versão de teste: `-define:TESTE` com manifesto `asInvoker` mostra barra, recargas e buffs de mentira, sem o jogo.

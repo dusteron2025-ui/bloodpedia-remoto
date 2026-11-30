@@ -44,7 +44,7 @@ namespace BloodpediaRemoto
                     if (c != null && c[0] == id && id > 0)
                     {
                         long dur = BitConverter.ToUInt32(c, COND_DURACAO), ini = BitConverter.ToInt64(c, COND_INICIO), resta = 0;
-                        if (dur > 0 && dur <= 24L * 3600 * 1000 && ini > 0 && freq > 0)
+                        if (dur > 0 && dur < 24L * 3600 * 1000 && ini > 0 && freq > 0) // 24h exatas = o jogo usa para "sem tempo"
                         {
                             long passou = (long)((agora - ini) * 1000.0 / freq);
                             if (passou >= 0) resta = Math.Max(0, dur - passou);
