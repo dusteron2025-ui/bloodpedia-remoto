@@ -23,6 +23,17 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
   - Depois do build, `ferramentas/publicar-apk.ps1 vX.Y.Z` copia o APK para o repositório **público** `bloodpedia-remoto-app` (só instaláveis). O app 0.2.0+ procura atualização lá: ao abrir e a cada 6 h, mostra a faixa "Nova versão · Atualizar". A 0.1.0 ainda procura no repositório do código.
   - A chave fica em `%USERPROFILE%\.bloodpedia\` e **nunca** vai para o repositório.
 
+## Bloodpedia Overlay (app do PC)
+
+- `BloodpediaOverlay.exe` (`src/Overlay.cs` + `src/OverlayApp.cs`, reaproveita `src/Barra.cs` e `src/Efeitos.cs`). Roda como admin, igual ao jogo. Compilar com `compilar-overlay.cmd`.
+- Cada grupo é uma janelinha em camadas (UpdateLayeredWindow), sempre por cima e sem roubar o foco. Os pixels transparentes deixam o clique passar para o jogo.
+- **Magias**: escolhidas da barra real do jogo. O clique aperta a tecla do atalho no jogo. A recarga mostrada é a da memória, então só aparece quando o jogo usou a magia.
+- **Buffs**: efeitos ativos com o tempo que falta em formato curto (`1h`, `5m`, `30s`). Nomes e ícones vêm de `web/efeitos.json` (fora do git), gerado com `node ferramentas/efeitos.js "<pasta Efeitos do jogo>"`.
+- Organizar: ícone da bandeja › "Mover e organizar". Arrastar move, roda do mouse muda o tamanho, botão direito tem horizontal/vertical, fundo, separar magia e excluir.
+- Configuração em `%LOCALAPPDATA%\BloodpediaOverlay\config.json`.
+- Versão de teste: `-define:TESTE` com manifesto `asInvoker` mostra barra, recargas e buffs de mentira, sem o jogo.
+- `node ferramentas/rtti.js "<client.exe>" [filtro]` lista as classes do jogo com o RVA da vtable (para achar os endereços de novo quando o jogo atualizar).
+
 ## Rotina de trabalho
 
 - **Compilar**: `compilar.cmd`, ou o `csc` do .NET Framework 4 com os recursos de `web/`.

@@ -13,7 +13,7 @@ using System.Runtime.InteropServices;
 
 namespace BloodpediaRemoto
 {
-    static class Barra
+    static partial class Barra
     {
         const int VT_CONJUNTO = 0x291A90, VT_ATALHO = 0x291A7C, TABELA_ITENS = 0x3680C4, ITEM_TOTAL = 0xA8;
         const int VT_MAGIA = 0x294E6C, MAGIA_FIM = 0x40, MAGIA_TOTAL = 0x48;
@@ -24,6 +24,8 @@ namespace BloodpediaRemoto
         [DllImport("kernel32.dll")] static extern int VirtualQueryEx(IntPtr h, IntPtr end, out MBI m, int tam);
         [StructLayout(LayoutKind.Sequential)] struct MBI { public IntPtr Base, AllocBase; public uint AllocProt; public IntPtr Size; public uint State, Protect, Type; }
 
+        /** cliente do jogo a ler (0 = o primeiro aberto); com mais de um cliente, o Overlay escolhe */
+        public static volatile int PidAlvo;
         static readonly object trava = new object();
         static IntPtr handle; static int pid; static long baseJogo;
         static Dictionary<uint, uint> conjuntos = new Dictionary<uint, uint>(); // id -> endereço do objeto
@@ -31,7 +33,10 @@ namespace BloodpediaRemoto
         static bool Conectar(out string erro)
         {
             erro = null;
-            var p = Process.GetProcessesByName("client").FirstOrDefault(x => { try { return x.MainWindowTitle.IndexOf("BloodStone", StringComparison.OrdinalIgnoreCase) >= 0; } catch { return false; } });
+            int alvo = PidAlvo;
+            var todos = Process.GetProcessesByName("client");
+            var p = alvo != 0 ? todos.FirstOrDefault(x => x.Id == alvo)
+                : todos.FirstOrDefault(x => { try { return x.MainWindowTitle.IndexOf("BloodStone", StringComparison.OrdinalIgnoreCase) >= 0; } catch { return false; } });
             if (p == null) { erro = "O Bloodstone não está aberto"; Fechar(); return false; }
             if (handle != IntPtr.Zero && p.Id == pid) return true;
             Fechar();
