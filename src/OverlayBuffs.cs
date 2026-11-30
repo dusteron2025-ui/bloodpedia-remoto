@@ -194,10 +194,10 @@ namespace BloodpediaRemoto
                 {
                     var outro = copia.FirstOrDefault(x => x.id == id) ?? app.cfg.efeitos.FirstOrDefault(x => x.id == id); // já configurado em outra classe: aproveita o ícone
                     c = outro != null ? outro.Copia() : Efeitos.Palpite(id, total);
-                    c.classe = cl; c.conferido = outro != null && outro.conferido;
+                    c.classe = cl; c.duracao = total; c.conferido = outro != null && outro.conferido; // a duração é a desta classe, nunca a da outra
                     copia.Add(c); atual = c; mudou = true; Lista(); Mostrar();
                 }
-                if (total > c.duracao) c.duracao = total;
+                else if (total > 0 && c.duracao != total) { c.duracao = total; mudou = true; Lista(); if (c == atual) Info(); }
             };
             app.EfeitoComecou += comecou;
             var t = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -205,8 +205,9 @@ namespace BloodpediaRemoto
             {
                 foreach (var e in Leitor.efeitos)
                 {
-                    var c = copia.FirstOrDefault(x => x.id == e.id); long total = e.fim > 0 ? e.total : 0;
-                    if (c != null && total > c.duracao) c.duracao = total;
+                    string cl = classe != "" ? classe : app.ClasseAtual(); long total = e.fim > 0 ? e.total : 0;
+                    var c = copia.FirstOrDefault(x => x.id == e.id && x.classe == cl);
+                    if (c != null && c.duracao == 0 && total > 0) { c.duracao = total; mudou = true; }
                 }
                 Lista(); if (atual != null) Info();
             };

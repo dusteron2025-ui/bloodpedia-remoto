@@ -198,20 +198,25 @@ namespace BloodpediaRemoto
             foreach (var e in agora)
             {
                 long total = e.fim > 0 ? e.total : 0;
-                var c = Cfg(e.id);
+                // cada classe guarda a SUA duração (o mesmo buff pode durar 10m numa classe e 5m em outra),
+                // a vista na última vez que o buff começou (acompanha o nível da magia)
+                var cl = classeVista;
+                var mesma = cfg.efeitos.FirstOrDefault(x => x.id == e.id && x.classe == cl);
                 if (!ativosAntes.Contains(e.id))
                 {
-                    Leitor.Diag("efeito começou " + e.id + " (" + Efeitos.Duracao(total) + ")");
+                    Leitor.Diag("efeito começou " + e.id + " (" + Efeitos.Duracao(total) + ")" + (cl != "" ? " · " + cl : ""));
                     if (EfeitoComecou != null) EfeitoComecou(e.id, total);
-                    var cl = classeVista;
-                    if (ferramentaBuffs == null && !cfg.efeitos.Any(x => x.id == e.id && x.classe == cl))
+                    if (ferramentaBuffs != null) continue; // com a ferramenta aberta, ela cuida (e grava ao salvar)
+                    if (mesma == null)
                     {
+                        var c = Cfg(e.id); // já configurado em outra classe: aproveita só o ícone e o mostrar
                         var n = c != null ? c.Copia() : Efeitos.Palpite(e.id, total);
-                        n.classe = cl; n.conferido = c != null && c.conferido;
+                        n.classe = cl; n.duracao = total; n.conferido = c != null && c.conferido;
                         cfg.efeitos.Add(n); mudou = true;
                     }
+                    else if (total > 0 && mesma.duracao != total) { mesma.duracao = total; mudou = true; }
                 }
-                if (c != null && total > c.duracao) { c.duracao = total; mudou = true; }
+                else if (ferramentaBuffs == null && mesma != null && mesma.duracao == 0 && total > 0) { mesma.duracao = total; mudou = true; }
             }
             ativosAntes = ids;
             if (mudou) Salvar();
