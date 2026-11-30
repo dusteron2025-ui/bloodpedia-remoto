@@ -148,6 +148,7 @@ namespace BloodpediaRemoto
             Tema.Preparar(e.Graphics);
             bool foco = ContainsFocus;
             Tema.Caixa(e.Graphics, ClientRectangle, 13, Tema.Painel2, foco ? Tema.Acc : Tema.Linha, foco ? 2 : 1);
+            base.OnPaint(e);
         }
         protected override void OnMouseDown(MouseEventArgs e) { if (Controls.Count > 0) Controls[0].Focus(); base.OnMouseDown(e); }
         protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); e.Control.GotFocus += (a, b) => Invalidate(); e.Control.LostFocus += (a, b) => Invalidate(); }

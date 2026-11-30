@@ -59,6 +59,33 @@ namespace BloodpediaRemoto
         readonly IconeGrande grande = new IconeGrande();
         readonly Botao btSalvar = new Botao { Text = "Salvar", Estilo = Botao.Tipo.Pri }, btRemover = new Botao { Text = "Tirar da lista", Estilo = Botao.Tipo.Perigo };
         readonly List<Control> detalhe = new List<Control>();
+        readonly TextBox busca = new TextBox { BorderStyle = BorderStyle.None, BackColor = Tema.Painel2, ForeColor = Tema.Texto, Font = new Font("Segoe UI", 10f) };
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
+
+        /** texto sem acento e em minúsculas, para a busca */
+        static string Simples(string t)
+        {
+            var sb = new StringBuilder();
+            foreach (var ch in (t ?? "").Normalize(NormalizationForm.FormD))
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(ch));
+            return sb.ToString();
+        }
+
+        /** grade de ícones filtrada pela busca (o escolhido aparece sempre primeiro) */
+        void GradeIcones()
+        {
+            if (atual == null) return;
+            var f = Simples(busca.Text.Trim());
+            var l = new List<Grade.Item>();
+            foreach (var id in Dados.IdsEfeitos().OrderBy(x => x == atual.icone ? 0 : 1))
+            {
+                if (f != "" && id != atual.icone && !Simples(Dados.NomeEfeito(id)).Contains(f) && !Simples(Dados.DescricaoEfeito(id)).Contains(f) && id.ToString() != f) continue;
+                l.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = id.ToString(), on = id == atual.icone, dado = id });
+            }
+            icones.Vazio = "Nenhum ícone com \"" + busca.Text.Trim() + "\".";
+            icones.Definir(l);
+        }
         bool mudou;
 
         public JanelaBuffs(Aplicativo app)
@@ -95,15 +122,26 @@ namespace BloodpediaRemoto
             desc.Bounds = new Rectangle(356, 160, 500, 40);
             var secMostrar = new Secao { Text = "No overlay", Bounds = new Rectangle(356, 210, 300, 18) };
             segMostrar.Bounds = new Rectangle(356, 232, 500, 42);
-            var secIcone = new Secao { Text = "Ícone correto · toque no certo", Bounds = new Rectangle(356, 290, 400, 18) };
-            icones.Bounds = new Rectangle(356, 314, 506, 230);
+            var secIcone = new Secao { Text = "Ícone correto · toque no certo", Bounds = new Rectangle(356, 292, 240, 18) };
+            // busca pelo nome (ou pela descrição), sem ligar para acentos
+            var moldura = new Moldura { Bounds = new Rectangle(600, 282, 262, 36) };
+            busca.Bounds = new Rectangle(34, 9, 220, 20);
+            moldura.Controls.Add(busca);
+            moldura.Paint += (a, e) =>
+            {
+                Tema.Preparar(e.Graphics);
+                using (var c = new Pen(Tema.Mudo, 1.8f)) { e.Graphics.DrawEllipse(c, 12, 10, 12, 12); e.Graphics.DrawLine(c, 22, 20, 27, 25); }
+            };
+            busca.TextChanged += (a, b) => GradeIcones();
+            busca.HandleCreated += (a, b) => SendMessage(busca.Handle, 0x1501, (IntPtr)1, "Buscar pelo nome…");
+            icones.Bounds = new Rectangle(356, 326, 506, 218);
             btRemover.Bounds = new Rectangle(356, 560, 160, 42);
             var btCancelar = new Botao { Text = "Cancelar", Bounds = new Rectangle(560, 560, 140, 42) };
             btSalvar.Bounds = new Rectangle(712, 560, 150, 42);
             btCancelar.Click += (a, b) => Close();
             btSalvar.Click += (a, b) => Salvar();
 
-            detalhe.AddRange(new Control[] { grande, nome, info, desc, secMostrar, segMostrar, secIcone, icones, btRemover });
+            detalhe.AddRange(new Control[] { grande, nome, info, desc, secMostrar, segMostrar, secIcone, moldura, icones, btRemover });
             Controls.AddRange(new Control[] { titulo, sub, fechar, secLista, lista, vazio, btCancelar, btSalvar, btExportar, btZerar });
             Controls.AddRange(detalhe.ToArray());
 
@@ -208,10 +246,7 @@ namespace BloodpediaRemoto
             desc.Invalidate();
             segMostrar.Indice = atual.mostrar ? 0 : 1;
             Info();
-            var l = new List<Grade.Item>();
-            foreach (var id in Dados.IdsEfeitos())
-                l.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = id.ToString(), on = id == atual.icone, dado = id });
-            icones.Definir(l);
+            GradeIcones();
         }
 
 /** exporta a lista (como está na tela) para uma pasta: buffs.csv no formato da _lista-efeitos.csv + os ícones */
