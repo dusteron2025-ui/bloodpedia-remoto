@@ -43,7 +43,10 @@ namespace BloodpediaRemoto
             var miCliente = new ToolStripMenuItem("Cliente do jogo");
             miCliente.DropDownItems.Add("(procurando…)");
             menu.Items.Add(miCliente);
-            menu.Opening += (a, b) => MontarClientes(miCliente);
+            var miPresets = new ToolStripMenuItem("Presets");
+            miPresets.DropDownItems.Add("(nenhum)");
+            menu.Items.Add(miPresets);
+            menu.Opening += (a, b) => { MontarClientes(miCliente); miPresets.DropDownItems.Clear(); MontarPresets(miPresets.DropDownItems, null); };
             menu.Items.Add("Configurar…", null, (a, b) => AbrirConfig(null));
             miOrganizar = new ToolStripMenuItem("Mover e organizar na tela", null, (a, b) => Organizar(!Organizando));
             menu.Items.Add(miOrganizar);
@@ -89,6 +92,70 @@ namespace BloodpediaRemoto
                 mi.DropDownItems.Add(it);
             }
         }
+// ---------------- presets: a arrumação inteira salva com um nome ----------------
+        static List<Grupo> Copia(List<Grupo> l)
+        {
+            var js = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var c = js.Deserialize<List<Grupo>>(js.Serialize(l)) ?? new List<Grupo>();
+            foreach (var g in c) g.id = Guid.NewGuid().ToString("N");
+            return c;
+        }
+        public Preset PresetAtual { get { return cfg.presets.FirstOrDefault(x => string.Equals(x.nome, cfg.presetAtual, StringComparison.OrdinalIgnoreCase)); } }
+
+        public void SalvarPreset(string nome)
+        {
+            cfg.presets.RemoveAll(x => string.Equals(x.nome, nome, StringComparison.OrdinalIgnoreCase));
+            cfg.presets.Add(new Preset { nome = nome, grupos = Copia(cfg.grupos), conjunto = cfg.conjunto });
+            cfg.presets = cfg.presets.OrderBy(x => x.nome, StringComparer.CurrentCultureIgnoreCase).ToList();
+            cfg.presetAtual = nome; Salvar();
+            bandeja.ShowBalloonTip(2500, "Preset salvo", "\"" + nome + "\" guardado.", ToolTipIcon.None);
+            if (config != null) config.Atualizar();
+        }
+
+        public void CarregarPreset(Preset p)
+        {
+            foreach (var j in janelas.ToList()) j.Close();
+            janelas.Clear();
+            cfg.grupos = Copia(p.grupos); cfg.conjunto = p.conjunto; cfg.presetAtual = p.nome;
+            foreach (var g in cfg.grupos) Criar(g);
+            Salvar();
+            if (config != null) config.Selecionar(cfg.grupos.FirstOrDefault());
+        }
+
+        public void ExcluirPreset(Preset p, IWin32Window dono)
+        {
+            if (!Tema.Confirmar(dono, "Excluir preset", "O preset \"" + p.nome + "\" deixa de existir. O que está na tela agora não muda.", "Excluir", true)) return;
+            cfg.presets.Remove(p);
+            if (string.Equals(cfg.presetAtual, p.nome, StringComparison.OrdinalIgnoreCase)) cfg.presetAtual = "";
+            Salvar(); if (config != null) config.Atualizar();
+        }
+
+        public void PedirNovoPreset(IWin32Window dono)
+        {
+            var nome = Tema.Pedir(dono, "Salvar preset", "Guarda os grupos como estão agora (formato, tamanho, posição e a barra do jogo). Ex.: Arqueiro.", "", "Salvar");
+            if (nome == null) return;
+            if (cfg.presets.Any(x => string.Equals(x.nome, nome, StringComparison.OrdinalIgnoreCase))
+                && !Tema.Confirmar(dono, "Substituir preset", "Já existe um preset \"" + nome + "\". Substituir pelo que está na tela agora?", "Substituir", false)) return;
+            SalvarPreset(nome);
+        }
+
+        /** itens do menu de presets (na bandeja e no botão da configuração) */
+        public void MontarPresets(ToolStripItemCollection itens, IWin32Window dono)
+        {
+            if (cfg.presets.Count == 0) itens.Add(new ToolStripMenuItem("Nenhum preset salvo ainda") { Enabled = false });
+            foreach (var p in cfg.presets)
+            {
+                var pp = p;
+                itens.Add(new ToolStripMenuItem(p.nome + "   ·  " + (p.grupos.Count == 1 ? "1 grupo" : p.grupos.Count + " grupos"), null, (a, b) => CarregarPreset(pp))
+                { Checked = string.Equals(p.nome, cfg.presetAtual, StringComparison.OrdinalIgnoreCase) });
+            }
+            itens.Add(new ToolStripSeparator());
+            var atual = PresetAtual;
+            if (atual != null) itens.Add(new ToolStripMenuItem("Salvar mudanças em \"" + atual.nome + "\"", null, (a, b) => SalvarPreset(atual.nome)));
+            itens.Add(new ToolStripMenuItem("Salvar como novo preset…", null, (a, b) => PedirNovoPreset(dono)));
+            if (atual != null) itens.Add(new ToolStripMenuItem("Excluir \"" + atual.nome + "\"", null, (a, b) => ExcluirPreset(atual, dono)) { ForeColor = Tema.Vermelho });
+        }
+
         public void EscolherCliente(string nome)
         {
             cfg.cliente = nome; Leitor.escolhido = nome; Salvar();
@@ -206,6 +273,7 @@ namespace BloodpediaRemoto
         readonly Seg segTecla = new Seg { Opcoes = new[] { "Com tecla", "Sem tecla" } };
         readonly Passo passo = new Passo { Rotulo = "Tamanho", Min = 20, Max = 128, Pulo = 4 };
         readonly Botao btOrganizar = new Botao { Estilo = Botao.Tipo.Pri }, btExcluir = new Botao { Text = "Excluir grupo", Estilo = Botao.Tipo.Perigo };
+        readonly Botao btPreset = new Botao();
         readonly Botao btCliente = new Botao(), btMostrarBuffs = new Botao { Text = "Voltar a mostrar os buffs escondidos" };
         Grupo atual;
 
@@ -224,12 +292,19 @@ namespace BloodpediaRemoto
 
             // coluna da esquerda: grupos e cliente
             var secGrupos = new Secao { Text = "Grupos na tela", Bounds = new Rectangle(24, 88, 260, 18) };
-            cartoes.Bounds = new Rectangle(24, 112, 266, 298);
-            var btMag = new Botao { Text = "+ Magias", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(24, 420, 126, 42) };
-            var btBuf = new Botao { Text = "+ Buffs", Bounds = new Rectangle(158, 420, 126, 42) };
+            cartoes.Bounds = new Rectangle(24, 112, 266, 224);
+            var btMag = new Botao { Text = "+ Magias", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(24, 344, 126, 42) };
+            var btBuf = new Botao { Text = "+ Buffs", Bounds = new Rectangle(158, 344, 126, 42) };
+            var secPresets = new Secao { Text = "Presets", Bounds = new Rectangle(24, 402, 260, 18) };
+            btPreset.Bounds = new Rectangle(24, 424, 260, 42);
             var secCliente = new Secao { Text = "Cliente do jogo", Bounds = new Rectangle(24, 480, 260, 18) };
             btCliente.Bounds = new Rectangle(24, 502, 260, 42);
             status.Bounds = new Rectangle(24, 552, 260, 22);
+            btPreset.Click += (a, b) =>
+            {
+                var m = new ContextMenuStrip(); MenuEscuro.Aplicar(m); app.MontarPresets(m.Items, this);
+                m.Show(btPreset, new Point(0, btPreset.Height + 4));
+            };
 
             // coluna da direita: magias do grupo e aparência
             secDireita.Bounds = new Rectangle(316, 88, 460, 18);
@@ -242,7 +317,7 @@ namespace BloodpediaRemoto
             segTecla.Bounds = new Rectangle(316, 446, 224, 44); passo.Bounds = new Rectangle(552, 446, 224, 44);
             btOrganizar.Bounds = new Rectangle(316, 520, 224, 44); btExcluir.Bounds = new Rectangle(552, 520, 224, 44);
 
-            Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secCliente, btCliente, status,
+            Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secPresets, btPreset, secCliente, btCliente, status,
                 secDireita, dica, chips, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, btOrganizar, btExcluir });
 
             cartoes.Escolheu += (a, b) => { var it = cartoes.Itens[cartoes.Selecionado]; atual = (Grupo)it.dado; Preencher(); };
@@ -285,6 +360,9 @@ namespace BloodpediaRemoto
             var c = Leitor.clientes.FirstOrDefault(x => x.pid == Leitor.pidJogo);
             string nome = string.IsNullOrEmpty(app.cfg.cliente) ? "Automático" + (c != null && c.nome != null ? " · " + c.nome : "") : app.cfg.cliente;
             var txt = nome + "   ▾"; if (btCliente.Text != txt) btCliente.Text = txt;
+            var pa = app.PresetAtual;
+            var tp = (pa != null ? pa.nome : app.cfg.presets.Count == 0 ? "Salvar como preset" : "Escolher preset") + "   ▾";
+            if (btPreset.Text != tp) btPreset.Text = tp;
         }
 
         ContextMenuStrip MenuClientes()

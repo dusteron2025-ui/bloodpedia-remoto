@@ -63,6 +63,29 @@ namespace BloodpediaRemoto
             c.MouseDown += (a, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(f.Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
         }
 
+/** pede um texto (ex.: nome do preset) no mesmo visual; null = cancelado */
+        public static string Pedir(IWin32Window dono, string titulo, string texto, string inicial, string ok)
+        {
+            using (var f = new FormEscuro { ClientSize = new Size(400, 214), StartPosition = dono != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen, TopMost = true })
+            {
+                var t = new Rotulo { Text = titulo, Fonte = Titulo, Bounds = new Rectangle(20, 16, 360, 28) };
+                var d = new Rotulo { Text = texto, Cor = Mudo, Bounds = new Rectangle(20, 48, 360, 40), Quebra = true };
+                var moldura = new Moldura { Bounds = new Rectangle(20, 96, 360, 44) };
+                var campo = new TextBox { BorderStyle = BorderStyle.None, BackColor = Painel2, ForeColor = Texto, Font = new Font("Segoe UI", 11f), Text = inicial ?? "", MaxLength = 40,
+                    Bounds = new Rectangle(14, 11, 332, 24) };
+                moldura.Controls.Add(campo);
+                var bs = new Botao { Text = "Cancelar", Estilo = Botao.Tipo.Sec, Bounds = new Rectangle(20, 156, 174, 42) };
+                var bp = new Botao { Text = ok, Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(206, 156, 174, 42) };
+                bs.Click += (a, b) => { f.DialogResult = DialogResult.Cancel; };
+                bp.Click += (a, b) => { if (campo.Text.Trim() != "") f.DialogResult = DialogResult.OK; else campo.Focus(); };
+                campo.KeyDown += (a, e) => { if (e.KeyCode == Keys.Enter && campo.Text.Trim() != "") { e.SuppressKeyPress = true; f.DialogResult = DialogResult.OK; } };
+                f.Controls.AddRange(new Control[] { t, d, moldura, bs, bp });
+                Arrastavel(t, f); Arrastavel(d, f);
+                f.Shown += (a, b) => { campo.Focus(); campo.SelectAll(); };
+                return (dono != null ? f.ShowDialog(dono) : f.ShowDialog()) == DialogResult.OK ? campo.Text.Trim() : null;
+            }
+        }
+
         /** confirmação no mesmo visual (no lugar da caixa de mensagem do Windows) */
         public static bool Confirmar(IWin32Window dono, string titulo, string texto, string sim, bool perigo)
         {
@@ -113,6 +136,20 @@ namespace BloodpediaRemoto
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnPaintBackground(PaintEventArgs e) { using (var b = new SolidBrush(Parent != null ? Parent.BackColor : Tema.Fundo)) e.Graphics.FillRectangle(b, ClientRectangle); }
+    }
+
+/** caixa arredondada para um campo de texto (como o .campo do remoto) */
+    class Moldura : Ctl
+    {
+        public Moldura() { Cursor = Cursors.IBeam; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Tema.Preparar(e.Graphics);
+            bool foco = ContainsFocus;
+            Tema.Caixa(e.Graphics, ClientRectangle, 13, Tema.Painel2, foco ? Tema.Acc : Tema.Linha, foco ? 2 : 1);
+        }
+        protected override void OnMouseDown(MouseEventArgs e) { if (Controls.Count > 0) Controls[0].Focus(); base.OnMouseDown(e); }
+        protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); e.Control.GotFocus += (a, b) => Invalidate(); e.Control.LostFocus += (a, b) => Invalidate(); }
     }
 
     class Rotulo : Ctl

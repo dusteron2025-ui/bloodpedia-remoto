@@ -29,8 +29,12 @@ namespace BloodpediaRemoto
         public int tamanho = 40, x = -1, y = -1;
         public List<int> ocultos = new List<int>(); // buffs que o usuário não quer ver
     }
+    /** preset: uma arrumação inteira salva com um nome (grupos, formato, posições e a barra do jogo) */
+    class Preset { public string nome = ""; public List<Grupo> grupos = new List<Grupo>(); public int conjunto = -1; }
     class Config
     {
+        public List<Preset> presets = new List<Preset>();
+        public string presetAtual = "";          // último preset salvo ou carregado
         public List<Grupo> grupos = new List<Grupo>();
         public bool soComJogo = true;
         public string cliente = "";
