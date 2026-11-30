@@ -111,6 +111,8 @@ namespace BloodpediaRemoto
             }
             return conta.Count == 0 ? null : conta.OrderByDescending(k => k.Value).First().Key;
         }
+/** todos os efeitos conhecidos (da pasta "Efeitos do jogo") */
+        public static List<int> IdsEfeitos() { Carregar(); return efeitos.Keys.Select(k => int.Parse(k)).OrderBy(k => k).ToList(); }
         public static string NomeEfeito(int id)
         {
             Carregar(); Dictionary<string, object> d;

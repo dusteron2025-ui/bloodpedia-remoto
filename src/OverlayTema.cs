@@ -21,6 +21,7 @@ namespace BloodpediaRemoto
         public static readonly Color Vermelho = Color.FromArgb(255, 93, 93), Ouro = Color.FromArgb(245, 195, 91);
         public static readonly Font Normal = new Font("Segoe UI", 9.75f), Negrito = new Font("Segoe UI", 9.75f, FontStyle.Bold);
         public static readonly Font Pequena = new Font("Segoe UI", 8.25f), PequenaNegrito = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+        public static readonly Font Mini = new Font("Segoe UI", 7.5f), MiniNegrito = new Font("Segoe UI", 7f, FontStyle.Bold);
         public static readonly Font Secao = new Font("Segoe UI", 7.5f, FontStyle.Bold), Titulo = new Font("Segoe UI", 13f, FontStyle.Bold);
 
         public static GraphicsPath Redondo(RectangleF r, float raio)
@@ -314,7 +315,7 @@ namespace BloodpediaRemoto
         public List<Item> Itens = new List<Item>();
         public string Vazio = "";
         public event EventHandler<int> Alternou;
-        int rolagem; const int L = 100, A = 98, GAP = 8;
+        int rolagem; const int L = 68, A = 84, GAP = 6; // 6 por linha na configuração
         public Grade() { Cursor = Cursors.Hand; }
         int Colunas { get { return Math.Max(1, (Width - 6 + GAP) / (L + GAP)); } }
         int Total { get { return (Itens.Count + Colunas - 1) / Colunas * (A + GAP); } }
@@ -334,31 +335,31 @@ namespace BloodpediaRemoto
                 var r = Caixa(i); if (r.Bottom < 0 || r.Top > Height) continue;
                 var it = Itens[i]; bool hov = sobre && r.Contains(pt);
                 if (it.on)
-                    using (var p = Tema.Redondo(new RectangleF(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), 16))
+                    using (var p = Tema.Redondo(new RectangleF(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), 12))
                     using (var b = new LinearGradientBrush(r, Tema.AccSuave, Tema.Painel2, 60f))
                     using (var c = new Pen(Tema.Acc, 2)) { g.FillPath(b, p); g.DrawPath(c, p); }
-                else Tema.Caixa(g, r, 16, hov ? Tema.Painel3 : Tema.Painel2, Tema.Linha);
-                var ri = new Rectangle(r.X + (r.Width - 42) / 2, r.Y + 10, 42, 42);
-                using (var p = Tema.Redondo(ri, 11))
+                else Tema.Caixa(g, r, 12, hov ? Tema.Painel3 : Tema.Painel2, Tema.Linha);
+                var ri = new Rectangle(r.X + (r.Width - 36) / 2, r.Y + 9, 36, 36);
+                using (var p = Tema.Redondo(ri, 9))
                 {
                     using (var b = new SolidBrush(Color.Black)) g.FillPath(b, p);
                     var antes = g.Clip; g.SetClip(p); if (it.icone != null) g.DrawImage(it.icone, ri); g.Clip = antes;
                     if (!it.on) using (var b = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillPath(b, p);
                 }
-                TextRenderer.DrawText(g, it.nome, Tema.Pequena, new Rectangle(r.X + 6, r.Y + 56, r.Width - 12, 34), it.on ? Tema.Texto : Tema.Mudo,
+                TextRenderer.DrawText(g, it.nome, Tema.Mini, new Rectangle(r.X + 3, r.Y + 49, r.Width - 6, 30), it.on ? Tema.Texto : Tema.Mudo,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (!string.IsNullOrEmpty(it.tecla))
                 {
-                    var sz = TextRenderer.MeasureText(it.tecla, Tema.PequenaNegrito);
-                    var rk = new Rectangle(r.Right - 6 - sz.Width - 2, r.Y + 6, sz.Width + 2, 17);
-                    Tema.Caixa(g, rk, 6, Tema.Painel3, Color.Transparent);
-                    Tema.Escrever(g, it.tecla, Tema.PequenaNegrito, Tema.Texto, rk);
+                    var sz = TextRenderer.MeasureText(it.tecla, Tema.MiniNegrito, Size.Empty, TextFormatFlags.NoPadding);
+                    var rk = new Rectangle(r.Right - 4 - sz.Width - 6, r.Y + 4, sz.Width + 6, 14);
+                    Tema.Caixa(g, rk, 5, Color.FromArgb(230, Tema.Painel3), Color.Transparent);
+                    Tema.Escrever(g, it.tecla, Tema.MiniNegrito, Tema.Texto, rk);
                 }
                 if (it.on)
                 {
-                    var rc = new Rectangle(r.X + 6, r.Y + 6, 18, 18);
+                    var rc = new Rectangle(r.X + 4, r.Y + 4, 15, 15);
                     using (var b = new SolidBrush(Tema.Acc)) g.FillEllipse(b, rc);
-                    using (var c = new Pen(Tema.AccTinta, 2f)) g.DrawLines(c, new[] { new Point(rc.X + 5, rc.Y + 9), new Point(rc.X + 8, rc.Y + 12), new Point(rc.X + 13, rc.Y + 6) });
+                    using (var c = new Pen(Tema.AccTinta, 1.8f)) g.DrawLines(c, new[] { new Point(rc.X + 4, rc.Y + 8), new Point(rc.X + 7, rc.Y + 10), new Point(rc.X + 11, rc.Y + 5) });
                 }
             }
             if (Total > Height) Cartoes.Barra(g, rolagem, Total, Height, Width);

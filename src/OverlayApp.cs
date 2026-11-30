@@ -339,7 +339,7 @@ namespace BloodpediaRemoto
             btCliente.Click += (a, b) => MenuClientes().Show(btCliente, new Point(0, btCliente.Height + 4));
 
             var t = new System.Windows.Forms.Timer { Interval = 1000 };
-            t.Tick += (a, b) => { AtualizarStatus(); if (atual != null && atual.tipo == "buffs") Cartoes(); };
+            t.Tick += (a, b) => { AtualizarStatus(); if (atual != null && atual.tipo == "buffs") { Cartoes(); Preencher(); } };
             t.Start(); FormClosed += (a, b) => t.Dispose();
 
             atual = app.cfg.grupos.FirstOrDefault(g => g.tipo == "magias") ?? app.cfg.grupos.FirstOrDefault();
@@ -422,7 +422,8 @@ namespace BloodpediaRemoto
         {
             var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
             foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, btExcluir }) c.Visible = tem;
-            segTecla.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
+            segTecla.Visible = mag; grade.Visible = tem; chips.Visible = mag; btMostrarBuffs.Visible = false;
+            grade.Bounds = mag ? new Rectangle(316, 172, 466, 186) : new Rectangle(316, 132, 466, 226);
             if (!tem)
             {
                 secDireita.Text = "Comece aqui"; dica.Height = 80;
@@ -432,10 +433,21 @@ namespace BloodpediaRemoto
             segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; passo.Valor = g.tamanho;
             if (!mag)
             {
-                secDireita.Text = "Buffs"; dica.Height = 40;
-                dica.Text = "Mostra sozinho os buffs ativos com o tempo que falta (1h, 5m, 30s). Para esconder um, use o botão direito nele em \"Mover na tela\".";
-                btMostrarBuffs.Enabled = g.ocultos.Count > 0;
-                btMostrarBuffs.Text = g.ocultos.Count > 0 ? "Voltar a mostrar " + (g.ocultos.Count == 1 ? "1 buff escondido" : g.ocultos.Count + " buffs escondidos") : "Nenhum buff escondido";
+                secDireita.Text = "Quais buffs mostrar"; dica.Height = 20;
+                dica.Text = "Toque para mostrar ou esconder. Os ativos agora vêm primeiro, com o tempo.";
+                // todos os efeitos conhecidos + os ativos que não estão na lista; os ativos primeiro
+                var ativos = Leitor.efeitos; long agora = Leitor.Agora;
+                var ids = Dados.IdsEfeitos();
+                foreach (var e in ativos) if (!ids.Contains(e.id)) ids.Add(e.id);
+                var lb = new List<Grade.Item>();
+                foreach (var id in ids.OrderBy(x => ativos.Any(e => e.id == x) ? 0 : 1).ThenBy(x => x))
+                {
+                    var at = ativos.FirstOrDefault(e => e.id == id);
+                    string tempo = at == null ? "" : at.fim > 0 ? Tempo.Curto(at.fim - agora) : "ativo";
+                    lb.Add(new Grade.Item { nome = Dados.NomeEfeito(id), icone = Dados.IconeEfeito(id), tecla = tempo, on = !g.ocultos.Contains(id), dado = id });
+                }
+                grade.Vazio = "";
+                grade.Definir(lb);
             }
             else
             {
@@ -473,7 +485,14 @@ namespace BloodpediaRemoto
 
         void Alternar(int i)
         {
-            var g = atual; if (g == null || g.tipo != "magias") return;
+            var g = atual; if (g == null) return;
+            if (g.tipo == "buffs")
+            {
+                int idb = (int)grade.Itens[i].dado;
+                if (g.ocultos.Contains(idb)) g.ocultos.Remove(idb); else g.ocultos.Add(idb);
+                grade.Itens[i].on = !g.ocultos.Contains(idb); grade.Invalidate();
+                app.Salvar(); app.Redesenhar(g); return;
+            }
             var a = (Dictionary<string, object>)grade.Itens[i].dado; int id = Convert.ToInt32(a["magia"]);
             var ja = g.itens.FirstOrDefault(x => x.magia == id);
             if (ja != null) g.itens.Remove(ja);
