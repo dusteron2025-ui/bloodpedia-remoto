@@ -26,6 +26,7 @@ namespace BloodpediaRemoto
         public string tipo = "magias";           // "magias" ou "buffs"
         public List<ItemMagia> itens = new List<ItemMagia>();
         public bool vertical = false, fundo = true, tecla = true;
+        public bool clicavel = false;            // magias: o clique usa a magia; senão o mouse atravessa até o jogo (mira das magias)
         public int tamanho = 40, x = -1, y = -1;
         public List<int> ocultos = new List<int>(); // buffs que o usuário não quer ver
         public List<int> mostrar = new List<int>(); // efeitos sem ícone que o usuário quer ver (sem ícone ficam escondidos)
@@ -435,8 +436,23 @@ public static string DescricaoEfeito(int id)
         }
 
         // ---- desenho ----
+        // mouse atravessando a janela (WS_EX_TRANSPARENT): o jogo continua vendo o cursor em cima dele,
+        // então magias com mira funcionam com o mouse sobre um ícone. Ao organizar, a janela pega o mouse para arrastar.
+        [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+        bool? atravessando;
+        void AjustarMouse()
+        {
+            bool passar = !app.Organizando && (g.tipo == "buffs" || !g.clicavel);
+            if (!IsHandleCreated || atravessando == passar) return;
+            long ex = GetWindowLongPtr(Handle, -20).ToInt64();
+            ex = passar ? ex | 0x20 : ex & ~0x20L;
+            SetWindowLongPtr(Handle, -20, (IntPtr)ex);
+            atravessando = passar;
+        }
+
         public void Atualizar(bool forcar)
         {
+            AjustarMouse();
             int S = Math.Max(20, Math.Min(128, g.tamanho)), gap = Math.Max(2, S / 10), pad = g.fundo ? Math.Max(4, S / 7) : 0;
             bool org = app.Organizando;
             long agora = Leitor.Agora;
@@ -596,6 +612,7 @@ public static string DescricaoEfeito(int id)
             if (g.tipo == "magias")
             {
                 m.Items.Add(g.tecla ? "Esconder as teclas" : "Mostrar as teclas", null, (a, b) => { g.tecla = !g.tecla; app.Salvar(); Atualizar(true); });
+                m.Items.Add(new ToolStripMenuItem("Clique no ícone usa a magia", null, (a, b) => { g.clicavel = !g.clicavel; app.Salvar(); Atualizar(true); }) { Checked = g.clicavel });
                 if (i >= 0 && i < g.itens.Count && g.itens.Count > 1)
                 {
                     var it = g.itens[i];
