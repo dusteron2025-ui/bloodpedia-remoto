@@ -32,6 +32,7 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
 - Visual igual ao do remoto (`src/OverlayTema.cs`): escuro com verde-limão, controles desenhados à mão (botões, seletores, cartões, grade de magias), menus escuros, confirmação própria.
 - Organizar: ícone da bandeja › "Mover e organizar". Arrastar move, roda do mouse muda o tamanho, botão direito tem horizontal/vertical, fundo, separar magia e excluir.
 - **Ferramenta de buffs** (`src/OverlayBuffs.cs`): o app aprende cada efeito novo do personagem (id, ícone palpite = mesmo número da lista, maior duração vista) em `config.efeitos`. A pessoa troca o ícone, marca buff (mostra) ou status (esconde) e salva. "Exportar lista" gera `DocumentosBloodpedia Overlayuffs <data>uffs.csv` + os ícones. Duração de 24h exatas no jogo = sem tempo. Cada buff tem uma classe (lista por classe na ferramenta; o overlay usa a da classe da barra escolhida). Salvar não fecha a ferramenta. Exportar gera um CSV por classe e um com todas.
+- **Equipamento** (`src/Itens.cs`): grupo que mostra o amuleto e/ou o anel direito equipados com o tempo ou as cargas. Ícones de anéis e amuletos vêm de `web/itens.json` (pacote-itens inclui as categorias A e N). Ícone da bandeja › "Diagnóstico do equipamento" grava em `equipamento.txt` os itens do personagem e todos os atributos.
 - **Presets**: a arrumação inteira (grupos, formato, posições e a barra do jogo) salva com um nome; carregar troca tudo de uma vez. Botão na configuração e submenu na bandeja.
 - Configuração em `%LOCALAPPDATA%\BloodpediaOverlay\config.json`.
 - Versão de teste: `-define:TESTE` com manifesto `asInvoker` mostra barra, recargas e buffs de mentira, sem o jogo.
@@ -60,6 +61,9 @@ Jogar **Bloodstone** (MMO de PC, cliente Qt de 32 bits) pelo celular Android: o 
   - +0x48 = recarga total em ms.
   - O jogo tem esse objeto para as 145 magias de todas as classes. A classe de cada magia vem da Wiki.
 - **Quantidade de item**: tabela de tipos em base+0x3680C4; total em +0xA8.
+- **Efeitos (buffs)**: personagem = [[base+0x3779C8]+0x1F4]; lista em +0x138. Condition: +0 id, +4 duração ms, +0x18 início (QElapsedTimer). 24h = sem tempo.
+- **Item** (vtable base+0x27A624): +0x10 tipo, +0x14 quantidade, +0x18 mapa de atributos (nó: chave u8 +0x10, valor* +0x14). Cargas = atributo 0x08 (int); tempo = 0x69 (u64, fim em ms desde 1970; o servidor manda 0x48 = ms que faltam).
+- **Equipamento**: shared_ptr<Item> no personagem a cada 8 bytes; amuleto +0x298, anel direito +0x2D8 (anel esquerdo +0x2C8).
 
 ## Ideias guardadas para depois (pedidas pelo usuário)
 

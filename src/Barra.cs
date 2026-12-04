@@ -46,7 +46,7 @@ namespace BloodpediaRemoto
             handle = h; pid = p.Id; conjuntos.Clear();
             return true;
         }
-        static void Fechar() { if (handle != IntPtr.Zero) CloseHandle(handle); handle = IntPtr.Zero; pid = 0; conjuntos.Clear(); magiasObj.Clear(); varridoEm = DateTime.MinValue; }
+        static void Fechar() { if (handle != IntPtr.Zero) CloseHandle(handle); handle = IntPtr.Zero; pid = 0; conjuntos.Clear(); idPorTipo = null; magiasObj.Clear(); varridoEm = DateTime.MinValue; }
 
         static byte[] Ler(long end, int n)
         {

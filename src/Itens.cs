@@ -3,7 +3,9 @@
 //     +0x18 std::map<u8 atributo, shared_ptr<ItemAttribute>> (cabeça; +0x1C quantidade).
 //   - Nó do mapa: [esq][pai][dir][cor][é_nil +0xD][chave u8 +0x10][valor* +0x14][controle* +0x18]; o valor fica no início do objeto.
 //   - Atributos de tempo (FUN_005d9540): o servidor manda 0x48 = ms que faltam; o jogo guarda 0x69 = fim (ms desde 1970).
-// Ainda em descoberta: onde ficam os espaços do equipamento (amuleto, anel direito) e o atributo das cargas.
+//   - Equipamento no personagem ([estado+0x1F4]): shared_ptr<Item> a cada 8 bytes; amuleto em +0x298, anel direito em +0x2D8
+//     (achado com o diagnóstico: Amuleto Vulcano I, Anel da Regeneração de Vida).
+//   - Cargas (itens que gastam por golpe dado/recebido): atributo 0x08 (int). Tempo: 0x69 (u64, fim em ms desde 1970).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,7 +15,41 @@ namespace BloodpediaRemoto
 {
     static partial class Barra
     {
-        const int VT_ITEM = 0x27A624;
+        const int VT_ITEM = 0x27A624, EQUIP_AMULETO = 0x298, EQUIP_ANEL_DIR = 0x2D8, ATR_CARGAS = 0x08, ATR_FIM = 0x69;
+
+        /** amuleto e anel direito equipados: [espaço (0 amuleto, 1 anel), id do item, cargas (-1 = não tem), ms que faltam (-1 = sem tempo)] */
+        public static List<long[]> Equipados(out string erro)
+        {
+            lock (trava)
+            {
+                var r = new List<long[]>();
+                if (!Conectar(out erro)) return r;
+                uint est = U32(baseJogo + ESTADO_JOGO); if (est < 0x10000) return r;
+                uint pers = U32(est + PERSONAGEM); if (pers < 0x10000) return r;
+                long agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                int espaco = 0;
+                foreach (var off in new[] { EQUIP_AMULETO, EQUIP_ANEL_DIR })
+                {
+                    uint it = U32(pers + off);
+                    if (EhItem(it))
+                    {
+                        var b = Ler(it, 0x20);
+                        if (b != null)
+                        {
+                            int id = IdDoItem(BitConverter.ToUInt32(b, 0x10)); long cargas = -1, resta = -1;
+                            foreach (var a in Atributos(it))
+                            {
+                                if (a.Item1 == ATR_CARGAS && a.Item2 == "int") cargas = (int)a.Item3;
+                                if (a.Item1 == ATR_FIM && a.Item2 == "u64" && a.Item3 > 1500000000000UL) resta = Math.Max(0, (long)a.Item3 - agora);
+                            }
+                            r.Add(new long[] { espaco, id, cargas, resta });
+                        }
+                    }
+                    espaco++;
+                }
+                return r;
+            }
+        }
         static readonly Dictionary<int, string> VT_ATRIBUTO = new Dictionary<int, string> {
             { 0x27A6A0, "u64" }, { 0x2946B0, "int" }, { 0x27A6B4, "uint" }, { 0x294688, "texto" }, { 0x29469C, "gema" } };
         static Dictionary<uint, int> idPorTipo;

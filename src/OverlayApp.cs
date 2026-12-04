@@ -372,6 +372,7 @@ namespace BloodpediaRemoto
         readonly Seg segClique = new Seg { Opcoes = new[] { "Clique usa a magia", "Mouse passa pro jogo (mira)" } };
         readonly Passo passo = new Passo { Rotulo = "Tamanho", Min = 20, Max = 128, Pulo = 4 };
         readonly Botao btOrganizar = new Botao { Estilo = Botao.Tipo.Pri }, btExcluir = new Botao { Text = "Excluir grupo", Estilo = Botao.Tipo.Perigo };
+        readonly Seg segEspacos = new Seg { Opcoes = new[] { "Amuleto e anel", "Só amuleto", "Só anel direito" } };
         readonly Botao btPreset = new Botao();
         readonly Botao btCliente = new Botao(), btMostrarBuffs = new Botao { Text = "Voltar a mostrar os buffs escondidos" };
         Grupo atual;
@@ -392,8 +393,12 @@ namespace BloodpediaRemoto
             // coluna da esquerda: grupos e cliente
             var secGrupos = new Secao { Text = "Grupos na tela", Bounds = new Rectangle(24, 88, 260, 18) };
             cartoes.Bounds = new Rectangle(24, 112, 266, 224);
-            var btMag = new Botao { Text = "+ Magias", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(24, 344, 126, 42) };
-            var btBuf = new Botao { Text = "+ Buffs", Bounds = new Rectangle(158, 344, 126, 42) };
+            var btMag = new Botao { Text = "+ Magias", Estilo = Botao.Tipo.Pri, Bounds = new Rectangle(24, 344, 84, 42) };
+            var btBuf = new Botao { Text = "+ Buffs", Bounds = new Rectangle(112, 344, 84, 42) };
+            var btEq = new Botao { Text = "+ Equip.", Bounds = new Rectangle(200, 344, 84, 42) };
+            btEq.Click += (a, b) => { atual = app.NovoGrupo("equip"); Atualizar(); };
+            segEspacos.Bounds = new Rectangle(316, 182, 460, 44);
+            segEspacos.Mudou += (a, b) => Mudar(g => g.espacos = segEspacos.Indice == 1 ? 1 : segEspacos.Indice == 2 ? 2 : 3);
             var secPresets = new Secao { Text = "Presets", Bounds = new Rectangle(24, 402, 260, 18) };
             btPreset.Bounds = new Rectangle(24, 424, 260, 42);
             var secCliente = new Secao { Text = "Cliente do jogo", Bounds = new Rectangle(24, 480, 260, 18) };
@@ -418,7 +423,7 @@ namespace BloodpediaRemoto
             opIcone.Bounds = new Rectangle(316, 554, 224, 44); opTempo.Bounds = new Rectangle(552, 554, 224, 44);
             btOrganizar.Bounds = new Rectangle(316, 622, 224, 44); btExcluir.Bounds = new Rectangle(552, 622, 224, 44);
 
-            Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secPresets, btPreset, secCliente, btCliente, status,
+            Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, btEq, segEspacos, secPresets, btPreset, secCliente, btCliente, status,
                 secDireita, dica, chips, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, segClique, opIcone, opTempo, btOrganizar, btExcluir });
 
             cartoes.Escolheu += (a, b) => { var it = cartoes.Itens[cartoes.Selecionado]; atual = (Grupo)it.dado; Preencher(); };
@@ -504,7 +509,13 @@ namespace BloodpediaRemoto
             {
                 var it = new Cartoes.Item { dado = g };
                 string forma = (g.vertical ? "vertical" : "horizontal") + (g.fundo ? " · com fundo" : "");
-                if (g.tipo == "buffs")
+                if (g.tipo == "equip")
+                {
+                    it.titulo = "Equipamento";
+                    it.sub = (g.espacos == 1 ? "Amuleto" : g.espacos == 2 ? "Anel direito" : "Amuleto e anel") + " · " + forma;
+                    foreach (var e in Leitor.equipados.Where(x => (g.espacos & (1 << x.espaco)) != 0)) it.icones.Add(Dados.IconeItem(e.id));
+                }
+                else if (g.tipo == "buffs")
                 {
                     it.titulo = "Buffs" + (app.cfg.grupos.Count(x => x.tipo == "buffs") > 1 ? " " + (++nb) : "");
                     it.sub = "Buffs ativos · " + forma;
@@ -524,9 +535,10 @@ namespace BloodpediaRemoto
 
         void Preencher()
         {
-            var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
+            var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias", eq = tem && g.tipo == "equip";
+            segEspacos.Visible = eq;
             foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, opIcone, opTempo, btExcluir }) c.Visible = tem;
-            segTecla.Visible = mag; segClique.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
+            segTecla.Visible = mag; segClique.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag && !eq;
             grade.Bounds = mag ? new Rectangle(316, 172, 466, 186) : new Rectangle(316, 132, 466, 226);
             if (!tem)
             {
@@ -535,7 +547,15 @@ namespace BloodpediaRemoto
                 secDireita.Invalidate(); dica.Invalidate(); return;
             }
             segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; segClique.Indice = g.clicavel ? 0 : 1; passo.Valor = g.tamanho; opIcone.Valor = g.opIcone; opTempo.Valor = g.opTempo;
-            if (!mag)
+            if (eq)
+            {
+                secDireita.Text = "Equipamento"; dica.Height = 66;
+                segEspacos.Indice = g.espacos == 1 ? 1 : g.espacos == 2 ? 2 : 0;
+                var l = Leitor.equipados;
+                dica.Text = "Mostra o amuleto e o anel direito equipados, com o tempo (1h, 5m, 30s) ou as cargas que faltam. Troque o item no jogo e ele troca aqui."
+                    + (l.Count == 0 ? "" : " Agora: " + string.Join(", ", l.Select(x => Dados.NomeItem(x.id) + (x.fim > 0 ? " (" + Tempo.Curto(x.fim - Leitor.Agora) + ")" : x.cargas >= 0 ? " (" + x.cargas + " cargas)" : ""))) + ".");
+            }
+            else if (!mag)
             {
                 secDireita.Text = "Buffs"; dica.Height = 44;
                 int n = app.cfg.efeitos.Count(x => x.mostrar), nc = app.cfg.efeitos.Count(x => !x.conferido);

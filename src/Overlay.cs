@@ -27,7 +27,8 @@ namespace BloodpediaRemoto
         public List<ItemMagia> itens = new List<ItemMagia>();
         public bool vertical = false, fundo = true, tecla = true;
         public int opIcone = 100, opTempo = 100;  // opacidade (%) dos ícones (com fundo e tecla) e do número do tempo
-        public bool clicavel = false;            // magias: o clique usa a magia; senão o mouse atravessa até o jogo (mira das magias)
+        public bool clicavel = false;
+        public int espacos = 3;                   // equipamento: 1 = amuleto, 2 = anel direito, 3 = os dois            // magias: o clique usa a magia; senão o mouse atravessa até o jogo (mira das magias)
         public int tamanho = 40, x = -1, y = -1;
         public List<int> ocultos = new List<int>(); // buffs que o usuário não quer ver
         public List<int> mostrar = new List<int>(); // efeitos sem ícone que o usuário quer ver (sem ícone ficam escondidos)
@@ -74,6 +75,7 @@ namespace BloodpediaRemoto
     {
         static Dictionary<string, Dictionary<string, object>> magias;
         static Dictionary<string, string> iconesMagias;
+        static Dictionary<string, Dictionary<string, object>> itens;
         static Dictionary<string, Dictionary<string, object>> efeitos;
         static readonly Dictionary<string, Image> cache = new Dictionary<string, Image>();
 
@@ -91,6 +93,7 @@ namespace BloodpediaRemoto
             var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
             magias = js.Deserialize<Dictionary<string, Dictionary<string, object>>>(Recurso("magias.json") ?? "{}");
             iconesMagias = js.Deserialize<Dictionary<string, string>>(Recurso("icones-magias.json") ?? "{}");
+            itens = js.Deserialize<Dictionary<string, Dictionary<string, object>>>(Recurso("itens.json") ?? "{}");
             efeitos = js.Deserialize<Dictionary<string, Dictionary<string, object>>>(Recurso("efeitos.json") ?? "{}");
         }
         public static string NomeMagia(int id)
@@ -135,6 +138,16 @@ public static string DescricaoEfeito(int id)
             try { img = string.IsNullOrEmpty(b64) ? null : Image.FromStream(new MemoryStream(Convert.FromBase64String(b64))); } catch { img = null; }
             cache[chave] = img; return img;
         }
+public static Image IconeItem(int id)
+        {
+            Carregar(); Dictionary<string, object> d;
+            return De64("i" + id, itens.TryGetValue(id.ToString(), out d) ? d["icone"] as string : null);
+        }
+        public static string NomeItem(int id)
+        {
+            Carregar(); Dictionary<string, object> d;
+            return itens.TryGetValue(id.ToString(), out d) ? d["nome"] as string : "Item " + id;
+        }
         public static Image IconeMagia(int id)
         {
             Carregar(); Dictionary<string, object> d; string b64 = null;
@@ -162,6 +175,8 @@ public static string DescricaoEfeito(int id)
         public class Efeito { public int id; public long fim, total; } // fim = 0: sem tempo conhecido
         public static volatile Dictionary<int, Recarga> recargas = new Dictionary<int, Recarga>();
         public static volatile List<Efeito> efeitos = new List<Efeito>();
+        public class Equip { public int espaco, id, cargas; public long fim; }   // fim = 0: sem tempo
+        public static volatile List<Equip> equipados = new List<Equip>();
         public static volatile List<object> barra;                  // conjuntos de atalhos do jogo (Barra.Conjuntos)
         public static volatile string erro;
         public static volatile int pidJogo;
@@ -255,6 +270,9 @@ public static string DescricaoEfeito(int id)
                     var ne = new List<Efeito>();
                     foreach (var x in ef) ne.Add(new Efeito { id = (int)x[0], fim = x[1] > 0 ? agora + x[1] : 0, total = x[2] });
                     efeitos = ne; leituras++;
+                    var eq = new List<Equip>();
+                    foreach (var x in Barra.Equipados(out e)) eq.Add(new Equip { espaco = (int)x[0], id = (int)x[1], cargas = (int)x[2], fim = x[3] > 0 ? agora + x[3] : 0 });
+                    equipados = eq;
                     var sigEf = string.Join(",", ne.Select(x => x.id)) + "|" + pidJogo;
                     if (sigEf != ultimoDiag) { ultimoDiag = sigEf; Diag("cliente " + pidJogo + (e != null ? " (" + e + ")" : "") + " · efeitos: " + string.Join(", ", ef.Select(x => x[0] + "=" + Tempo.Curto(x[1]) + "/" + x[2] + "ms"))); }
 
@@ -290,6 +308,7 @@ public static string DescricaoEfeito(int id)
                     new Efeito { id = 128, fim = agora + 10000 - (agora % 10000), total = 10000 } };
                 if (agora % 20000 > 12000) efeitos = efeitos.Where(x => x.id != 128).ToList(); // a Barreira Arcana vai e volta
                 leituras++;
+                equipados = new List<Equip> { new Equip { espaco = 0, id = 13258, cargas = 821 - (int)(agora / 3000 % 50) }, new Equip { espaco = 1, id = 13319, fim = agora + 120000 - (agora % 120000) } };
                 Thread.Sleep(120);
             }
         }
@@ -380,6 +399,8 @@ public static string DescricaoEfeito(int id)
     // ---------------- tempo curto: 1h, 5m, 30s ----------------
     static class Tempo
     {
+/** cargas em formato curto: 821, 4.9k */
+        public static string Cargas(int n) { return n < 10000 ? n.ToString() : (n / 1000) + "k"; }
         public static string Curto(long ms)
         {
             if (ms <= 0) return "";
@@ -443,7 +464,7 @@ public static string DescricaoEfeito(int id)
         bool? atravessando;
         void AjustarMouse()
         {
-            bool passar = !app.Organizando && (g.tipo == "buffs" || !g.clicavel);
+            bool passar = !app.Organizando && (g.tipo != "magias" || !g.clicavel);
             if (!IsHandleCreated || atravessando == passar) return;
             long ex = GetWindowLongPtr(Handle, -20).ToInt64();
             ex = passar ? ex | 0x20 : ex & ~0x20L;
@@ -466,6 +487,15 @@ public static string DescricaoEfeito(int id)
                     if (!app.MostrarEfeito(g, e.id)) continue;
                     long resta = e.fim > 0 ? e.fim - agora : 0;
                     ids.Add(e.id); textos.Add(Tempo.Curto(resta)); fracoes.Add(0);
+                }
+            }
+            else if (g.tipo == "equip")
+            {
+                foreach (var e in Leitor.equipados)
+                {
+                    if ((g.espacos & (1 << e.espaco)) == 0) continue;
+                    string t = e.fim > 0 ? Tempo.Curto(e.fim - agora) : e.cargas >= 0 ? Tempo.Cargas(e.cargas) : "";
+                    ids.Add(e.id); textos.Add(t); fracoes.Add(0);
                 }
             }
             else
@@ -525,7 +555,7 @@ public static string DescricaoEfeito(int id)
                     if (n == 0)
                         using (var f = new Font("Segoe UI", 8f, FontStyle.Bold))
                         using (var b = new SolidBrush(Color.FromArgb(230, 198, 240, 74)))
-                            grF.DrawString(g.tipo == "buffs" ? "Buffs" : "Magias", f, b, 6, 5);
+                            grF.DrawString(g.tipo == "buffs" ? "Buffs" : g.tipo == "equip" ? "Equip." : "Magias", f, b, 6, 5);
                 }
                 Pintar(fim);
             }
@@ -549,7 +579,7 @@ public static string DescricaoEfeito(int id)
             int raio = Math.Max(4, S / 6);
             using (var forma = Redondo(cx, raio))
             {
-                var img = g.tipo == "buffs" ? app.IconeDoEfeito(id) : Dados.IconeMagia(id);
+                var img = g.tipo == "buffs" ? app.IconeDoEfeito(id) : g.tipo == "equip" ? Dados.IconeItem(id) : Dados.IconeMagia(id);
                 var antes = gr.Clip; gr.SetClip(forma);
                 if (img != null) gr.DrawImage(img, cx);
                 else using (var b = new SolidBrush(Color.FromArgb(230, 36, 40, 32))) gr.FillRectangle(b, cx);
@@ -560,12 +590,12 @@ public static string DescricaoEfeito(int id)
                 gr.Clip = antes;
                 using (var p = new Pen(Color.FromArgb(150, 0, 0, 0), 1)) gr.DrawPath(p, forma);
             }
-            if (g.tipo != "buffs" && g.tecla)
+            if (g.tipo == "magias" && g.tecla)
             {
                 var it = g.itens.FirstOrDefault(x => x.magia == id);
                 if (it != null && it.tecla != "") Contorno(gr, (it.mod != "" ? it.mod.Substring(0, 1).ToUpper() + "+" : "") + it.tecla, cx, S * 0.24f, ContentAlignment.BottomRight, Color.FromArgb(235, 235, 235));
             }
-            if (texto != "") Contorno(grT, texto, cx, g.tipo == "buffs" ? S * 0.34f : S * 0.38f, ContentAlignment.MiddleCenter, Color.White);
+            if (texto != "") Contorno(grT, texto, cx, g.tipo == "buffs" ? S * 0.34f : g.tipo == "equip" ? S * 0.30f : S * 0.38f, ContentAlignment.MiddleCenter, Color.White);
         }
 
         static void Contorno(Graphics gr, string s, Rectangle cx, float px, ContentAlignment onde, Color cor)
@@ -643,7 +673,7 @@ public static string DescricaoEfeito(int id)
                     m.Items.Add("Tirar \"" + Dados.NomeMagia(it.magia) + "\"", null, (a, b) => { g.itens.Remove(it); app.Salvar(); Atualizar(true); });
                 }
             }
-            else if (i >= 0 && i < idsDesenhados.Count)
+            else if (g.tipo == "buffs" && i >= 0 && i < idsDesenhados.Count)
             {
                 int id = idsDesenhados[i];
                 m.Items.Add("Não mostrar \"" + app.NomeDoEfeito(id) + "\"", null, (a, b) => { g.ocultos.Add(id); app.Salvar(); Atualizar(true); });
