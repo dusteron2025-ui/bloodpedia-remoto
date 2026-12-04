@@ -271,7 +271,8 @@ namespace BloodpediaRemoto
 #else
             bool ver = Organizando || (temJogo && (!cfg.soComJogo || Teclado.JogoNaFrente() || DoProprio()));
 #endif
-            foreach (var j in janelas) { if (ver) j.Prender(jogo, Origem, jogo == IntPtr.Zero); j.Mostrar(ver); if (ver) j.Atualizar(false); }
+            bool porCima = jogo == IntPtr.Zero || Teclado.JogoNaFrente() || Organizando;
+            foreach (var j in janelas) { if (ver) j.Prender(jogo, Origem, porCima); j.Mostrar(ver); if (ver) j.Atualizar(false); }
         }
 
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -350,6 +351,7 @@ namespace BloodpediaRemoto
         readonly Rotulo dica = new Rotulo { Cor = Tema.Mudo, Quebra = true }, status = new Rotulo { Cor = Tema.Mudo, Fonte = Tema.Pequena };
         readonly Seg segOrient = new Seg { Opcoes = new[] { "Horizontal", "Vertical" } }, segFundo = new Seg { Opcoes = new[] { "Com fundo", "Sem fundo" } };
         readonly Seg segTecla = new Seg { Opcoes = new[] { "Com tecla", "Sem tecla" } };
+        readonly Passo opIcone = new Passo { Rotulo = "Ícones %", Min = 10, Max = 100, Pulo = 10 }, opTempo = new Passo { Rotulo = "Tempo %", Min = 10, Max = 100, Pulo = 10 };
         readonly Seg segClique = new Seg { Opcoes = new[] { "Clique usa a magia", "Mouse passa pro jogo (mira)" } };
         readonly Passo passo = new Passo { Rotulo = "Tamanho", Min = 20, Max = 128, Pulo = 4 };
         readonly Botao btOrganizar = new Botao { Estilo = Botao.Tipo.Pri }, btExcluir = new Botao { Text = "Excluir grupo", Estilo = Botao.Tipo.Perigo };
@@ -361,7 +363,7 @@ namespace BloodpediaRemoto
         {
             this.app = app;
             Text = "Bloodpedia Overlay"; ShowInTaskbar = true; StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(800, 632);
+            ClientSize = new Size(800, 686);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var titulo = new Rotulo { Text = "Bloodpedia Overlay", Fonte = Tema.Titulo, Bounds = new Rectangle(24, 14, 400, 30) };
@@ -379,7 +381,7 @@ namespace BloodpediaRemoto
             btPreset.Bounds = new Rectangle(24, 424, 260, 42);
             var secCliente = new Secao { Text = "Cliente do jogo", Bounds = new Rectangle(24, 480, 260, 18) };
             btCliente.Bounds = new Rectangle(24, 502, 260, 42);
-            status.Bounds = new Rectangle(24, 590, 260, 22);
+            status.Bounds = new Rectangle(24, 644, 260, 22);
             btPreset.Click += (a, b) =>
             {
                 var m = new ContextMenuStrip(); MenuEscuro.Aplicar(m); app.MontarPresets(m.Items, this);
@@ -396,10 +398,11 @@ namespace BloodpediaRemoto
             segOrient.Bounds = new Rectangle(316, 392, 224, 44); segFundo.Bounds = new Rectangle(552, 392, 224, 44);
             segTecla.Bounds = new Rectangle(316, 446, 224, 44); passo.Bounds = new Rectangle(552, 446, 224, 44);
             segClique.Bounds = new Rectangle(316, 500, 460, 44);
-            btOrganizar.Bounds = new Rectangle(316, 568, 224, 44); btExcluir.Bounds = new Rectangle(552, 568, 224, 44);
+            opIcone.Bounds = new Rectangle(316, 554, 224, 44); opTempo.Bounds = new Rectangle(552, 554, 224, 44);
+            btOrganizar.Bounds = new Rectangle(316, 622, 224, 44); btExcluir.Bounds = new Rectangle(552, 622, 224, 44);
 
             Controls.AddRange(new Control[] { titulo, sub, fechar, secGrupos, cartoes, btMag, btBuf, secPresets, btPreset, secCliente, btCliente, status,
-                secDireita, dica, chips, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, segClique, btOrganizar, btExcluir });
+                secDireita, dica, chips, grade, btMostrarBuffs, secAparencia, segOrient, segFundo, segTecla, passo, segClique, opIcone, opTempo, btOrganizar, btExcluir });
 
             cartoes.Escolheu += (a, b) => { var it = cartoes.Itens[cartoes.Selecionado]; atual = (Grupo)it.dado; Preencher(); };
             btMag.Click += (a, b) => { atual = app.NovoGrupo("magias"); Atualizar(); };
@@ -415,6 +418,8 @@ namespace BloodpediaRemoto
             segFundo.Mudou += (a, b) => Mudar(g => g.fundo = segFundo.Indice == 0);
             segTecla.Mudou += (a, b) => Mudar(g => g.tecla = segTecla.Indice == 0);
             segClique.Mudou += (a, b) => Mudar(g => g.clicavel = segClique.Indice == 0);
+            opIcone.Mudou += (a, b) => Mudar(g => g.opIcone = opIcone.Valor);
+            opTempo.Mudou += (a, b) => Mudar(g => g.opTempo = opTempo.Valor);
             passo.Mudou += (a, b) => Mudar(g => g.tamanho = passo.Valor);
             btOrganizar.Click += (a, b) => app.Organizar(!app.Organizando);
             btMostrarBuffs.Click += (a, b) => app.AbrirBuffs();
@@ -503,7 +508,7 @@ namespace BloodpediaRemoto
         void Preencher()
         {
             var g = atual; bool tem = g != null, mag = tem && g.tipo == "magias";
-            foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, btExcluir }) c.Visible = tem;
+            foreach (Control c in new Control[] { secAparencia, segOrient, segFundo, passo, opIcone, opTempo, btExcluir }) c.Visible = tem;
             segTecla.Visible = mag; segClique.Visible = mag; grade.Visible = mag; chips.Visible = mag; btMostrarBuffs.Visible = tem && !mag;
             grade.Bounds = mag ? new Rectangle(316, 172, 466, 186) : new Rectangle(316, 132, 466, 226);
             if (!tem)
@@ -512,7 +517,7 @@ namespace BloodpediaRemoto
                 dica.Text = "Crie um grupo à esquerda: \"+ Magias\" para uma barra com as magias da sua barra do jogo, ou \"+ Buffs\" para os buffs ativos com o tempo que falta.";
                 secDireita.Invalidate(); dica.Invalidate(); return;
             }
-            segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; segClique.Indice = g.clicavel ? 0 : 1; passo.Valor = g.tamanho;
+            segOrient.Indice = g.vertical ? 1 : 0; segFundo.Indice = g.fundo ? 0 : 1; segTecla.Indice = g.tecla ? 0 : 1; segClique.Indice = g.clicavel ? 0 : 1; passo.Valor = g.tamanho; opIcone.Valor = g.opIcone; opTempo.Valor = g.opTempo;
             if (!mag)
             {
                 secDireita.Text = "Buffs"; dica.Height = 44;

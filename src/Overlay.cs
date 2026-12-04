@@ -26,6 +26,7 @@ namespace BloodpediaRemoto
         public string tipo = "magias";           // "magias" ou "buffs"
         public List<ItemMagia> itens = new List<ItemMagia>();
         public bool vertical = false, fundo = true, tecla = true;
+        public int opIcone = 100, opTempo = 100;  // opacidade (%) dos ícones (com fundo e tecla) e do número do tempo
         public bool clicavel = false;            // magias: o clique usa a magia; senão o mouse atravessa até o jogo (mira das magias)
         public int tamanho = 40, x = -1, y = -1;
         public List<int> ocultos = new List<int>(); // buffs que o usuário não quer ver
@@ -479,7 +480,7 @@ public static string DescricaoEfeito(int id)
             }
 
             int n = ids.Count, vis = Math.Max(n, org ? 1 : 0);
-            string sig = string.Join(",", ids) + "|" + string.Join(",", textos) + "|" + string.Join(",", fracoes.Select(f => Math.Round(f * 60))) + "|" + org + S + g.vertical + g.fundo + g.tecla;
+            string sig = string.Join(",", ids) + "|" + string.Join(",", textos) + "|" + string.Join(",", fracoes.Select(f => Math.Round(f * 60))) + "|" + org + S + g.vertical + g.fundo + g.tecla + g.opIcone + "/" + g.opTempo;
             if (!forcar && sig == assinatura) return;
             assinatura = sig;
 
@@ -489,10 +490,17 @@ public static string DescricaoEfeito(int id)
 
             using (var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             using (var gr = Graphics.FromImage(bmp))
+            using (var bmpT = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using (var grT = Graphics.FromImage(bmpT))
+            using (var fim = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using (var grF = Graphics.FromImage(fim))
             {
-                gr.SmoothingMode = SmoothingMode.AntiAlias; gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                gr.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                gr.Clear(Color.Transparent);
+                foreach (var x in new[] { gr, grT, grF })
+                {
+                    x.SmoothingMode = SmoothingMode.AntiAlias; x.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    x.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; x.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    x.Clear(Color.Transparent);
+                }
 
                 if (g.fundo && vis > 0)
                     using (var p = Redondo(new Rectangle(0, 0, w - 1, h - 1), Math.Max(6, S / 4)))
@@ -505,23 +513,38 @@ public static string DescricaoEfeito(int id)
                 {
                     var cx = g.vertical ? new Rectangle(pad, pad + i * (S + gap), S, S) : new Rectangle(pad + i * (S + gap), pad, S, S);
                     caixas.Add(cx);
-                    Icone(gr, cx, ids[i], textos[i], fracoes[i], S);
+                    Icone(gr, grT, cx, ids[i], textos[i], fracoes[i], S);
                 }
 
+                Camada(grF, bmp, g.opIcone); Camada(grF, bmpT, g.opTempo);
+                // o contorno de organizar fica sempre visível
                 if (org)
                 {
                     using (var p = new Pen(Color.FromArgb(230, 198, 240, 74), 2) { DashStyle = DashStyle.Dash })
-                        gr.DrawRectangle(p, 1, 1, w - 3, h - 3);
+                        grF.DrawRectangle(p, 1, 1, w - 3, h - 3);
                     if (n == 0)
                         using (var f = new Font("Segoe UI", 8f, FontStyle.Bold))
                         using (var b = new SolidBrush(Color.FromArgb(230, 198, 240, 74)))
-                            gr.DrawString(g.tipo == "buffs" ? "Buffs" : "Magias", f, b, 6, 5);
+                            grF.DrawString(g.tipo == "buffs" ? "Buffs" : "Magias", f, b, 6, 5);
                 }
-                Pintar(bmp);
+                Pintar(fim);
             }
         }
 
-        void Icone(Graphics gr, Rectangle cx, int id, string texto, double fracao, int S)
+        /** desenha uma camada com a opacidade pedida (10% a 100%) */
+        static void Camada(Graphics g, Bitmap b, int op)
+        {
+            op = Math.Max(10, Math.Min(100, op));
+            if (op >= 100) { g.DrawImageUnscaled(b, 0, 0); return; }
+            var m = new System.Drawing.Imaging.ColorMatrix { Matrix33 = op / 100f };
+            using (var a = new System.Drawing.Imaging.ImageAttributes())
+            {
+                a.SetColorMatrix(m);
+                g.DrawImage(b, new Rectangle(0, 0, b.Width, b.Height), 0, 0, b.Width, b.Height, GraphicsUnit.Pixel, a);
+            }
+        }
+
+        void Icone(Graphics gr, Graphics grT, Rectangle cx, int id, string texto, double fracao, int S)
         {
             int raio = Math.Max(4, S / 6);
             using (var forma = Redondo(cx, raio))
@@ -542,7 +565,7 @@ public static string DescricaoEfeito(int id)
                 var it = g.itens.FirstOrDefault(x => x.magia == id);
                 if (it != null && it.tecla != "") Contorno(gr, (it.mod != "" ? it.mod.Substring(0, 1).ToUpper() + "+" : "") + it.tecla, cx, S * 0.24f, ContentAlignment.BottomRight, Color.FromArgb(235, 235, 235));
             }
-            if (texto != "") Contorno(gr, texto, cx, g.tipo == "buffs" ? S * 0.34f : S * 0.38f, ContentAlignment.MiddleCenter, Color.White);
+            if (texto != "") Contorno(grT, texto, cx, g.tipo == "buffs" ? S * 0.34f : S * 0.38f, ContentAlignment.MiddleCenter, Color.White);
         }
 
         static void Contorno(Graphics gr, string s, Rectangle cx, float px, ContentAlignment onde, Color cor)
@@ -635,15 +658,16 @@ public static string DescricaoEfeito(int id)
         [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr depois, int x, int y, int w, int hh, uint f);
         IntPtr dono = IntPtr.Zero;
+        bool? topo; // por cima de tudo enquanto o jogo está na frente (o jogo tem mais de uma janela: a dona sozinha não basta)
         /** prende ao cliente do jogo: a janela do jogo vira a "dona" (fica logo acima dela) e a posição acompanha o jogo */
         public void Prender(IntPtr jogo, Point origem, bool sempreTopo)
         {
             if (!IsHandleCreated) CreateHandle();
             if (jogo != dono) { SetWindowLongPtr(Handle, -8, jogo); dono = jogo; }
             int x = origem.X + g.x, y = origem.Y + g.y;
-            const uint SEM_TAM = 0x1, SEM_ORDEM = 0x4, SEM_ATIVAR = 0x10;
-            if (sempreTopo) SetWindowPos(Handle, (IntPtr)(-1), x, y, 0, 0, SEM_TAM | SEM_ATIVAR);
-            else if (Left != x || Top != y) SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, SEM_TAM | SEM_ORDEM | SEM_ATIVAR);
+            const uint SEM_TAM = 0x1, SEM_MOVER = 0x2, SEM_ORDEM = 0x4, SEM_ATIVAR = 0x10;
+            if (topo != sempreTopo) { SetWindowPos(Handle, (IntPtr)(sempreTopo ? -1 : -2), 0, 0, 0, 0, SEM_TAM | SEM_MOVER | SEM_ATIVAR); topo = sempreTopo; }
+            if (Left != x || Top != y) SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, SEM_TAM | SEM_ORDEM | SEM_ATIVAR);
         }
         public void Mostrar(bool sim)
         {
