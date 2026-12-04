@@ -322,7 +322,7 @@ namespace BloodpediaRemoto
 
         public Grupo NovoGrupo(string tipo)
         {
-            var g = new Grupo { tipo = tipo, fundo = tipo == "magias", tamanho = tipo == "magias" ? 40 : 34 };
+            var g = new Grupo { tipo = tipo, fundo = tipo != "buffs", tamanho = tipo == "buffs" ? 34 : 40 };
             cfg.grupos.Add(g); Criar(g).Mostrar(true); Salvar(); return g;
         }
 

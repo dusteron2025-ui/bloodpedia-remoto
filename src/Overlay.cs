@@ -309,6 +309,7 @@ public static Image IconeItem(int id)
                 if (agora % 20000 > 12000) efeitos = efeitos.Where(x => x.id != 128).ToList(); // a Barreira Arcana vai e volta
                 leituras++;
                 equipados = new List<Equip> { new Equip { espaco = 0, id = 13258, cargas = 821 - (int)(agora / 3000 % 50) }, new Equip { espaco = 1, id = 13319, fim = agora + 120000 - (agora % 120000) } };
+                if (agora % 8000 > 4000) equipados = equipados.Where(x => x.espaco != 1).ToList();
                 Thread.Sleep(120);
             }
         }
@@ -491,9 +492,12 @@ public static Image IconeItem(int id)
             }
             else if (g.tipo == "equip")
             {
-                foreach (var e in Leitor.equipados)
+                var eqs = Leitor.equipados;
+                for (int esp = 0; esp < 2; esp++)
                 {
-                    if ((g.espacos & (1 << e.espaco)) == 0) continue;
+                    if ((g.espacos & (1 << esp)) == 0) continue;
+                    var e = eqs.FirstOrDefault(x => x.espaco == esp);
+                    if (e == null) { ids.Add(-(esp + 1)); textos.Add(""); fracoes.Add(0); continue; } // nada equipado neste espaço
                     string t = e.fim > 0 ? Tempo.Curto(e.fim - agora) : e.cargas >= 0 ? Tempo.Cargas(e.cargas) : "";
                     ids.Add(e.id); textos.Add(t); fracoes.Add(0);
                 }
@@ -577,6 +581,30 @@ public static Image IconeItem(int id)
         void Icone(Graphics gr, Graphics grT, Rectangle cx, int id, string texto, double fracao, int S)
         {
             int raio = Math.Max(4, S / 6);
+            if (g.tipo == "equip")
+            {
+                // quadro escuro atrás do item, como o espaço do inventário (o ícone se destaca sobre o jogo)
+                using (var p = Redondo(cx, raio))
+                using (var b = new SolidBrush(Color.FromArgb(240, 8, 9, 7)))
+                    gr.FillPath(b, p);
+                if (id < 0)
+                {
+                    // nada equipado: borda vermelha, ✕ e o nome do espaço, bem visível
+                    var dentro = Rectangle.Inflate(cx, -1, -1);
+                    using (var p = Redondo(dentro, raio))
+                    using (var b = new SolidBrush(Color.FromArgb(70, 255, 60, 60)))
+                    using (var c = new Pen(Color.FromArgb(255, 255, 80, 80), Math.Max(2f, S / 18f)))
+                    { gr.FillPath(b, p); gr.DrawPath(c, p); }
+                    float m = S * 0.30f; var cxm = new PointF(cx.X + cx.Width / 2f, cx.Y + cx.Height * 0.40f);
+                    using (var c = new Pen(Color.FromArgb(255, 255, 90, 90), Math.Max(2.5f, S / 12f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    {
+                        gr.DrawLine(c, cxm.X - m / 2, cxm.Y - m / 2, cxm.X + m / 2, cxm.Y + m / 2);
+                        gr.DrawLine(c, cxm.X + m / 2, cxm.Y - m / 2, cxm.X - m / 2, cxm.Y + m / 2);
+                    }
+                    Contorno(grT, id == -1 ? "sem amul." : "sem anel", new Rectangle(cx.X - 6, cx.Y + cx.Height / 2, cx.Width + 12, cx.Height / 2), S * 0.21f, ContentAlignment.MiddleCenter, Color.FromArgb(255, 255, 120, 120));
+                    return;
+                }
+            }
             using (var forma = Redondo(cx, raio))
             {
                 var img = g.tipo == "buffs" ? app.IconeDoEfeito(id) : g.tipo == "equip" ? Dados.IconeItem(id) : Dados.IconeMagia(id);
