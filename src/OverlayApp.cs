@@ -53,6 +53,7 @@ namespace BloodpediaRemoto
             menu.Items.Add(miOrganizar);
             miSoJogo = new ToolStripMenuItem("Mostrar só com o jogo na frente", null, (a, b) => { cfg.soComJogo = !cfg.soComJogo; miSoJogo.Checked = cfg.soComJogo; Salvar(); }) { Checked = cfg.soComJogo };
             menu.Items.Add(miSoJogo);
+            menu.Items.Add("Diagnóstico do equipamento", null, (a, b) => DiagEquipamento());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Sair", null, (a, b) => Sair());
             pilula = new PilulaOrganizar(this);
@@ -231,6 +232,22 @@ namespace BloodpediaRemoto
         {
             if (ferramentaBuffs == null || ferramentaBuffs.IsDisposed) { ferramentaBuffs = new JanelaBuffs(this); ferramentaBuffs.FormClosed += (a, b) => ferramentaBuffs = null; ferramentaBuffs.Show(); }
             ferramentaBuffs.Activate();
+        }
+
+/** grava em equipamento.txt os itens achados perto do personagem e os atributos de cada um (só leitura) */
+        void DiagEquipamento()
+        {
+            new Thread(() =>
+            {
+                string t; try { t = Barra.DiagEquipamento(); } catch (Exception e) { t = "erro: " + e.Message; }
+                try
+                {
+                    var arq = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BloodpediaOverlay", "equipamento.txt");
+                    System.IO.File.AppendAllText(arq, "===== " + DateTime.Now.ToString("dd/MM HH:mm:ss") + " =====" + Environment.NewLine + t + Environment.NewLine);
+                }
+                catch { }
+                bandeja.ShowBalloonTip(3000, "Diagnóstico salvo", "Itens do personagem gravados em equipamento.txt.", ToolTipIcon.None);
+            }) { IsBackground = true }.Start();
         }
 
         public void EscolherCliente(string nome)
